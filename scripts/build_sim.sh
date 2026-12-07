@@ -40,6 +40,13 @@ for f in "$REPO_ROOT"/hw/chipyard/*.scala; do
     [[ -e $f ]] && cp "$f" "$CONFIG_DIR/"
 done
 
+# Stage our custom SV NPU RTL into Chipyard's BlackBox resource directory.
+NPU_RES_DIR=$CHIPYARD_DIR/generators/chipyard/src/main/resources/vsrc/npu
+if [[ -d "$REPO_ROOT/hw/npu/rtl" ]]; then
+    mkdir -p "$NPU_RES_DIR"
+    cp "$REPO_ROOT"/hw/npu/rtl/*.sv "$NPU_RES_DIR/"
+fi
+
 # A leftover simulator from an earlier build must not be mistaken for this one.
 rm -f "$SIM"
 
