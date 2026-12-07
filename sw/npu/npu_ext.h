@@ -203,7 +203,12 @@ static inline uint32_t npu_counter_read(uint32_t idx) {
 // ---------------------------------------------------------------------------
 static inline uint32_t npu_min_u32(uint32_t a, uint32_t b) { return a < b ? a : b; }
 
-// C[I][J] = act(D[I][J] + A[I][K] * B[K][J]) using WS systolic array with bank double-buffering.
+// C[I][J] = act(D[I][J] + A[I][K] * B[K][J]) using Weight-Stationary systolic array.
+// Exploits 64 KB SPAD (Banks 0-1 for A, Banks 2-3 double-buffered for B) and
+// 32 KB ACC (Banks 0-1 double-buffered for C):
+//   - Loads each strip of A once into SPAD and reuses across all J output blocks.
+//   - Preloads each 8x8 weight tile B once and streams all strip rows via 1-cycle
+//     preload(GARBAGE, acc_addr) + compute_accumulated.
 // If bias_row is non-NULL, bias_row[0..J-1] (int32) is broadcast to every output row.
 static inline void npu_tiled_matmul_ws(
     uint32_t I, uint32_t J, uint32_t K,
@@ -216,40 +221,150 @@ static inline void npu_tiled_matmul_ws(
     npu_config_ld(0, 2, false, NPU_DIM); // stride=0 broadcasts 1D bias row across tile rows
     npu_config_st(J, act, NPU_FP32_ONE);
 
-    uint32_t acc_toggle = 0;
-    uint32_t sp_toggle = 0;
+    uint32_t k_blocks = (K + NPU_DIM - 1U) / NPU_DIM;
+    uint32_t spad_a_cap = 2U * NPU_SPAD_BANK_ROWS; // Banks 0 & 1 = 4096 rows
+    uint32_t strip_i = npu_min_u32(I, NPU_ACC_BANK_ROWS);
+    bool cache_a_all = false;
+    if (k_blocks > 0 && k_blocks <= spad_a_cap) {
+        uint32_t max_si_cached = spad_a_cap / k_blocks;
+        if (max_si_cached >= NPU_DIM || max_si_cached >= I) {
+            strip_i = npu_min_u32(strip_i, max_si_cached);
+            if (strip_i == 0) strip_i = 1;
+            cache_a_all = true;
+        }
+    }
 
-    for (uint32_t i0 = 0; i0 < I; i0 += NPU_DIM) {
-        uint32_t ti = npu_min_u32(NPU_DIM, I - i0);
+    uint32_t acc_toggle = 0;
+    uint32_t b_toggle   = 0;
+    uint32_t a_toggle   = 0;
+
+    for (uint32_t i0 = 0; i0 < I; i0 += strip_i) {
+        uint32_t si = npu_min_u32(strip_i, I - i0);
+
+        if (cache_a_all) {
+            for (uint32_t kb = 0, k0 = 0; k0 < K; kb++, k0 += NPU_DIM) {
+                uint32_t tk = npu_min_u32(NPU_DIM, K - k0);
+                uint32_t sp_a_base = kb * si;
+                for (uint32_t ii = 0; ii < si; ii += NPU_DIM) {
+                    uint32_t ti = npu_min_u32(NPU_DIM, si - ii);
+                    npu_mvin_id((uint64_t)(uintptr_t)(A + (i0 + ii) * K + k0),
+                                npu_spad_addr(sp_a_base + ii), tk, ti, 0);
+                }
+            }
+        }
+
         for (uint32_t j0 = 0; j0 < J; j0 += NPU_DIM) {
             uint32_t tj = npu_min_u32(NPU_DIM, J - j0);
-            uint32_t acc_row = acc_toggle * NPU_ACC_BANK_ROWS;
+            uint32_t acc_base = acc_toggle * NPU_ACC_BANK_ROWS;
             acc_toggle ^= 1U;
 
-            // Load bias (or zero) into Accumulator
             uint64_t bias_ptr = bias_row ? (uint64_t)(uintptr_t)(bias_row + j0) : 0ULL;
-            npu_mvin_id(bias_ptr, npu_acc_addr(acc_row, false, false), tj, ti, 2);
-
-            for (uint32_t k0 = 0; k0 < K; k0 += NPU_DIM) {
-                uint32_t tk = npu_min_u32(NPU_DIM, K - k0);
-                uint32_t sp_a = sp_toggle * NPU_SPAD_BANK_ROWS;
-                uint32_t sp_b = (2U + sp_toggle) * NPU_SPAD_BANK_ROWS;
-                sp_toggle ^= 1U;
-
-                npu_mvin_id((uint64_t)(uintptr_t)(A + i0 * K + k0), npu_spad_addr(sp_a), tk, ti, 0);
-                npu_mvin_id((uint64_t)(uintptr_t)(B + k0 * J + j0), npu_spad_addr(sp_b), tj, tk, 1);
-                npu_preload(npu_spad_addr(sp_b), npu_acc_addr(acc_row, true, false), tj, tk, tj, ti);
-                npu_compute_preloaded(npu_spad_addr(sp_a), NPU_GARBAGE, tk, ti, tj, ti);
+            for (uint32_t ii = 0; ii < si; ii += NPU_DIM) {
+                uint32_t ti = npu_min_u32(NPU_DIM, si - ii);
+                npu_mvin_id(bias_ptr, npu_acc_addr(acc_base + ii, false, false), tj, ti, 2);
             }
 
-            npu_mvout((uint64_t)(uintptr_t)(C + i0 * J + j0),
-                      npu_acc_addr(acc_row, false, false), tj, ti);
+            for (uint32_t kb = 0, k0 = 0; k0 < K; kb++, k0 += NPU_DIM) {
+                uint32_t tk = npu_min_u32(NPU_DIM, K - k0);
+                uint32_t sp_b = (2U + b_toggle) * NPU_SPAD_BANK_ROWS;
+                b_toggle ^= 1U;
+
+                uint32_t sp_a_base;
+                if (cache_a_all) {
+                    sp_a_base = kb * si;
+                } else {
+                    sp_a_base = a_toggle * NPU_SPAD_BANK_ROWS;
+                    a_toggle ^= 1U;
+                    for (uint32_t ii = 0; ii < si; ii += NPU_DIM) {
+                        uint32_t ti = npu_min_u32(NPU_DIM, si - ii);
+                        npu_mvin_id((uint64_t)(uintptr_t)(A + (i0 + ii) * K + k0),
+                                    npu_spad_addr(sp_a_base + ii), tk, ti, 0);
+                    }
+                }
+
+                npu_mvin_id((uint64_t)(uintptr_t)(B + k0 * J + j0), npu_spad_addr(sp_b), tj, tk, 1);
+
+                for (uint32_t ii = 0; ii < si; ii += NPU_DIM) {
+                    uint32_t ti = npu_min_u32(NPU_DIM, si - ii);
+                    if (ii == 0) {
+                        npu_preload(npu_spad_addr(sp_b), npu_acc_addr(acc_base, true, false),
+                                    tj, tk, tj, ti);
+                        npu_compute_preloaded(npu_spad_addr(sp_a_base), NPU_GARBAGE,
+                                              tk, ti, tj, ti);
+                    } else {
+                        npu_preload(NPU_GARBAGE, npu_acc_addr(acc_base + ii, true, false),
+                                    0, 0, tj, ti);
+                        npu_compute_accumulated(npu_spad_addr(sp_a_base + ii), NPU_GARBAGE,
+                                                tk, ti, tj, ti);
+                    }
+                }
+            }
+
+            for (uint32_t ii = 0; ii < si; ii += NPU_DIM) {
+                uint32_t ti = npu_min_u32(NPU_DIM, si - ii);
+                npu_mvout((uint64_t)(uintptr_t)(C + (i0 + ii) * J + j0),
+                          npu_acc_addr(acc_base + ii, false, false), tj, ti);
+            }
         }
     }
 }
 
-// Standard 2D Conv (NHWC input [in_r][in_c][in_ch], weights [k][k][in_ch][out_ch],
-// output [out_r][out_c][out_ch]) using WS systolic array.
+// Helper: load one input channel block [in_strip_h x pw] per stride-phase into SPAD.
+static inline void npu_conv_load_input_strip(
+    uint32_t sp_ich_base, uint32_t in_r, uint32_t in_c, uint32_t in_ch,
+    uint32_t stride, uint32_t pad, uint32_t or0, uint32_t in_strip_h,
+    uint32_t num_phases, bool compact_k1, int32_t q_min, uint32_t pw,
+    uint32_t ich0, uint32_t t_ich, const int8_t *inp
+) {
+    for (uint32_t ph = 0; ph < num_phases; ph++) {
+        uint32_t ph_base = sp_ich_base + ph * in_strip_h * pw;
+        // Precompute valid q range [q_lo, q_hi) where 0 <= q*stride + ph < in_c
+        int32_t q_end = q_min + (int32_t)pw;
+        int32_t q_lo = q_min;
+        while (q_lo < q_end && (q_lo * (int32_t)stride + (int32_t)ph) < 0) q_lo++;
+        int32_t q_hi = q_end;
+        while (q_hi > q_lo && ((q_hi - 1) * (int32_t)stride + (int32_t)ph) >= (int32_t)in_c) q_hi--;
+
+        uint32_t pre_zeros  = (uint32_t)(q_lo - q_min);
+        uint32_t valid_cnt  = (uint32_t)(q_hi - q_lo);
+        uint32_t post_zeros = (uint32_t)(q_end - q_hi);
+        uint32_t ic_lo      = (uint32_t)(q_lo * (int32_t)stride + (int32_t)ph);
+
+        for (uint32_t rl = 0; rl < in_strip_h; rl++) {
+            int32_t ir = compact_k1
+                       ? (int32_t)((or0 + rl) * stride)
+                       : ((int32_t)(or0 * stride + rl) - (int32_t)pad);
+            uint32_t row_sp = ph_base + rl * pw;
+            if (ir < 0 || ir >= (int32_t)in_r || valid_cnt == 0) {
+                for (uint32_t c = 0; c < pw; c += NPU_DIM) {
+                    uint32_t n = npu_min_u32(NPU_DIM, pw - c);
+                    npu_mvin_id(0ULL, npu_spad_addr(row_sp + c), t_ich, n, 0);
+                }
+            } else {
+                for (uint32_t c = 0; c < pre_zeros; c += NPU_DIM) {
+                    uint32_t n = npu_min_u32(NPU_DIM, pre_zeros - c);
+                    npu_mvin_id(0ULL, npu_spad_addr(row_sp + c), t_ich, n, 0);
+                }
+                const int8_t *row_ptr = inp + ((uint32_t)ir * in_c + ic_lo) * in_ch + ich0;
+                for (uint32_t c = 0; c < valid_cnt; c += NPU_DIM) {
+                    uint32_t n = npu_min_u32(NPU_DIM, valid_cnt - c);
+                    npu_mvin_id((uint64_t)(uintptr_t)(row_ptr + c * stride * in_ch),
+                                npu_spad_addr(row_sp + pre_zeros + c), t_ich, n, 0);
+                }
+                for (uint32_t c = 0; c < post_zeros; c += NPU_DIM) {
+                    uint32_t n = npu_min_u32(NPU_DIM, post_zeros - c);
+                    npu_mvin_id(0ULL, npu_spad_addr(row_sp + pre_zeros + valid_cnt + c), t_ich, n, 0);
+                }
+            }
+        }
+    }
+}
+
+// Weight-Stationary + SPAD-Resident 2D Conv (NHWC input [in_r][in_c][in_ch],
+// weights [k][k][in_ch][out_ch], output [out_r][out_c][out_ch]).
+// Decomposes strided input strips into contiguous stride-phases in SPAD Banks 0-1
+// so every (kr, kc) tap reuses resident input pixels with 0 DRAM reloads, and
+// preloads each 8x8 weight tile once per strip using compute_accumulated.
 static inline void npu_tiled_conv_ws(
     uint32_t in_r, uint32_t in_c, uint32_t in_ch, uint32_t out_ch,
     uint32_t k, uint32_t stride, uint32_t pad,
@@ -257,73 +372,140 @@ static inline void npu_tiled_conv_ws(
     const int8_t *inp, const int8_t *wt, const int32_t *bias, int8_t *out,
     uint32_t act
 ) {
+    // 1x1 stride-1 pad-0 pointwise conv is a pure 2D matmul [out_r*out_c, in_ch] x [in_ch, out_ch]
+    if (k == 1U && stride == 1U && pad == 0U) {
+        npu_tiled_matmul_ws(out_r * out_c, out_ch, in_ch, inp, wt, bias, out, act);
+        return;
+    }
+
+    bool compact_k1 = (k == 1U && pad == 0U);
+    uint32_t num_phases = compact_k1 ? 1U : stride;
+
+    int32_t q_min = -(int32_t)((pad + stride - 1U) / stride);
+    int32_t ic_max = (int32_t)((out_c - 1U) * stride + (k - 1U)) - (int32_t)pad;
+    int32_t q_max = (ic_max >= 0)
+                  ? (ic_max / (int32_t)stride)
+                  : -((-ic_max + (int32_t)stride - 1) / (int32_t)stride);
+    uint32_t pw = (uint32_t)(q_max - q_min + 1);
+
+    uint32_t spad_in_cap = 2U * NPU_SPAD_BANK_ROWS; // Banks 0 & 1 = 4096 rows
+    uint32_t ich_blocks  = (in_ch + NPU_DIM - 1U) / NPU_DIM;
+    uint32_t max_by_acc  = NPU_ACC_BANK_ROWS / (out_c > 0 ? out_c : 1U);
+    if (max_by_acc == 0) max_by_acc = 1;
+
+    // Choose largest strip_h fitting in ACC bank & SPAD Banks 0-1 (prefer caching all ich blocks)
+    uint32_t max_in_rows_1 = spad_in_cap / (pw * num_phases);
+    uint32_t max_sh_1 = compact_k1
+                      ? max_in_rows_1
+                      : ((max_in_rows_1 >= k) ? ((max_in_rows_1 - k) / stride + 1U) : 1U);
+    uint32_t strip_h = npu_min_u32(out_r, npu_min_u32(max_by_acc, max_sh_1));
+    if (strip_h == 0) strip_h = 1;
+
+    uint32_t max_in_rows_all = spad_in_cap / (ich_blocks * pw * num_phases);
+    uint32_t max_sh_all = compact_k1
+                        ? max_in_rows_all
+                        : ((max_in_rows_all >= k) ? ((max_in_rows_all - k) / stride + 1U) : 0U);
+    bool cache_all_ich = false;
+    if (max_sh_all >= 1U) {
+        uint32_t sh_cand = npu_min_u32(out_r, npu_min_u32(max_by_acc, max_sh_all));
+        if (sh_cand >= 1U) {
+            strip_h = sh_cand;
+            cache_all_ich = true;
+        }
+    }
+
     npu_config_ex(act, 0, NPU_FP32_ONE);
-    npu_config_ld(in_ch * stride, 0, false, NPU_DIM); // step along input columns by stride
+    npu_config_ld(in_ch * stride, 0, false, NPU_DIM);
     npu_config_ld(out_ch, 1, false, NPU_DIM);
     npu_config_ld(0, 2, false, NPU_DIM);
     npu_config_st(out_ch, act, NPU_FP32_ONE);
 
     uint32_t acc_toggle = 0;
-    uint32_t sp_toggle = 0;
+    uint32_t w_toggle   = 0;
 
-    for (uint32_t och0 = 0; och0 < out_ch; och0 += NPU_DIM) {
-        uint32_t t_och = npu_min_u32(NPU_DIM, out_ch - och0);
-        for (uint32_t orow = 0; orow < out_r; orow++) {
-            for (uint32_t ocol0 = 0; ocol0 < out_c; ocol0 += NPU_DIM) {
-                uint32_t t_ocol = npu_min_u32(NPU_DIM, out_c - ocol0);
-                uint32_t acc_row = acc_toggle * NPU_ACC_BANK_ROWS;
-                acc_toggle ^= 1U;
+    for (uint32_t or0 = 0; or0 < out_r; or0 += strip_h) {
+        uint32_t sh = npu_min_u32(strip_h, out_r - or0);
+        uint32_t in_strip_h = compact_k1 ? sh : ((sh - 1U) * stride + k);
+        uint32_t per_ich_rows = num_phases * in_strip_h * pw;
 
-                uint64_t bptr = bias ? (uint64_t)(uintptr_t)(bias + och0) : 0ULL;
-                npu_mvin_id(bptr, npu_acc_addr(acc_row, false, false), t_och, t_ocol, 2);
+        if (cache_all_ich) {
+            for (uint32_t ib = 0, ich0 = 0; ich0 < in_ch; ib++, ich0 += NPU_DIM) {
+                uint32_t t_ich = npu_min_u32(NPU_DIM, in_ch - ich0);
+                npu_conv_load_input_strip(ib * per_ich_rows, in_r, in_c, in_ch,
+                                          stride, pad, or0, in_strip_h,
+                                          num_phases, compact_k1, q_min, pw,
+                                          ich0, t_ich, inp);
+            }
+        }
+
+        uint32_t out_pix = sh * out_c;
+
+        for (uint32_t och0 = 0; och0 < out_ch; och0 += NPU_DIM) {
+            uint32_t t_och = npu_min_u32(NPU_DIM, out_ch - och0);
+            uint32_t acc_base = acc_toggle * NPU_ACC_BANK_ROWS;
+            acc_toggle ^= 1U;
+
+            uint64_t bptr = bias ? (uint64_t)(uintptr_t)(bias + och0) : 0ULL;
+            for (uint32_t p = 0; p < out_pix; p += NPU_DIM) {
+                uint32_t n = npu_min_u32(NPU_DIM, out_pix - p);
+                npu_mvin_id(bptr, npu_acc_addr(acc_base + p, false, false), t_och, n, 2);
+            }
+
+            for (uint32_t ib = 0, ich0 = 0; ich0 < in_ch; ib++, ich0 += NPU_DIM) {
+                uint32_t t_ich = npu_min_u32(NPU_DIM, in_ch - ich0);
+                uint32_t sp_ich_base = cache_all_ich ? (ib * per_ich_rows) : 0U;
+                if (!cache_all_ich) {
+                    npu_conv_load_input_strip(0U, in_r, in_c, in_ch,
+                                              stride, pad, or0, in_strip_h,
+                                              num_phases, compact_k1, q_min, pw,
+                                              ich0, t_ich, inp);
+                }
 
                 for (uint32_t kr = 0; kr < k; kr++) {
-                    int32_t ir = (int32_t)(orow * stride + kr) - (int32_t)pad;
-                    if (ir < 0 || ir >= (int32_t)in_r) continue;
                     for (uint32_t kc = 0; kc < k; kc++) {
-                        // Determine valid contiguous range of output cols inside [0, in_c)
-                        uint32_t c_start = 0, c_end = t_ocol;
-                        while (c_start < c_end) {
-                            int32_t ic = (int32_t)((ocol0 + c_start) * stride + kc) - (int32_t)pad;
-                            if (ic >= 0) break;
-                            c_start++;
-                        }
-                        while (c_end > c_start) {
-                            int32_t ic = (int32_t)((ocol0 + c_end - 1U) * stride + kc) - (int32_t)pad;
-                            if (ic < (int32_t)in_c) break;
-                            c_end--;
-                        }
-                        if (c_start >= c_end) continue;
-                        uint32_t valid_cols = c_end - c_start;
-                        uint32_t ic0 = (uint32_t)((int32_t)((ocol0 + c_start) * stride + kc) - (int32_t)pad);
+                        int32_t shift = (int32_t)kc - (int32_t)pad;
+                        int32_t dq = (shift >= 0)
+                                   ? (shift / (int32_t)stride)
+                                   : -((-shift + (int32_t)stride - 1) / (int32_t)stride);
+                        uint32_t ph = compact_k1 ? 0U : (uint32_t)(shift - dq * (int32_t)stride);
 
-                        for (uint32_t ich0 = 0; ich0 < in_ch; ich0 += NPU_DIM) {
-                            uint32_t t_ich = npu_min_u32(NPU_DIM, in_ch - ich0);
-                            uint32_t sp_a = sp_toggle * NPU_SPAD_BANK_ROWS;
-                            uint32_t sp_b = (2U + sp_toggle) * NPU_SPAD_BANK_ROWS;
-                            sp_toggle ^= 1U;
+                        uint32_t sp_w = (2U + w_toggle) * NPU_SPAD_BANK_ROWS;
+                        w_toggle ^= 1U;
+                        uint32_t w_off = ((kr * k + kc) * in_ch + ich0) * out_ch + och0;
+                        npu_mvin_id((uint64_t)(uintptr_t)(wt + w_off),
+                                    npu_spad_addr(sp_w), t_och, t_ich, 1);
 
-                            // Load zero pad prefix/suffix if needed, and valid input slice
-                            if (c_start > 0)
-                                npu_mvin_id(0ULL, npu_spad_addr(sp_a), t_ich, c_start, 0);
-                            npu_mvin_id((uint64_t)(uintptr_t)(inp + ((uint32_t)ir * in_c + ic0) * in_ch + ich0),
-                                        npu_spad_addr(sp_a + c_start), t_ich, valid_cols, 0);
-                            if (c_end < t_ocol)
-                                npu_mvin_id(0ULL, npu_spad_addr(sp_a + c_end), t_ich, t_ocol - c_end, 0);
-
-                            uint32_t w_off = ((kr * k + kc) * in_ch + ich0) * out_ch + och0;
-                            npu_mvin_id((uint64_t)(uintptr_t)(wt + w_off), npu_spad_addr(sp_b), t_och, t_ich, 1);
-
-                            npu_preload(npu_spad_addr(sp_b), npu_acc_addr(acc_row, true, false),
-                                        t_och, t_ich, t_och, t_ocol);
-                            npu_compute_preloaded(npu_spad_addr(sp_a), NPU_GARBAGE,
-                                                  t_ich, t_ocol, t_och, t_ocol);
+                        bool first_tile = true;
+                        for (uint32_t sr = 0; sr < sh; sr++) {
+                            uint32_t r_local = compact_k1 ? sr : (sr * stride + kr);
+                            uint32_t sp_row_base = sp_ich_base + (ph * in_strip_h + r_local) * pw;
+                            for (uint32_t ocol0 = 0; ocol0 < out_c; ocol0 += NPU_DIM) {
+                                uint32_t t_ocol = npu_min_u32(NPU_DIM, out_c - ocol0);
+                                uint32_t sp_a = sp_row_base + (uint32_t)((int32_t)ocol0 + dq - q_min);
+                                uint32_t acc_a = acc_base + sr * out_c + ocol0;
+                                if (first_tile) {
+                                    npu_preload(npu_spad_addr(sp_w), npu_acc_addr(acc_a, true, false),
+                                                t_och, t_ich, t_och, t_ocol);
+                                    npu_compute_preloaded(npu_spad_addr(sp_a), NPU_GARBAGE,
+                                                          t_ich, t_ocol, t_och, t_ocol);
+                                    first_tile = false;
+                                } else {
+                                    npu_preload(NPU_GARBAGE, npu_acc_addr(acc_a, true, false),
+                                                0, 0, t_och, t_ocol);
+                                    npu_compute_accumulated(npu_spad_addr(sp_a), NPU_GARBAGE,
+                                                            t_ich, t_ocol, t_och, t_ocol);
+                                }
+                            }
                         }
                     }
                 }
+            }
 
-                npu_mvout((uint64_t)(uintptr_t)(out + (orow * out_c + ocol0) * out_ch + och0),
-                          npu_acc_addr(acc_row, false, false), t_och, t_ocol);
+            // Store contiguous output strip [sh x out_c] back to NHWC DRAM
+            for (uint32_t p = 0; p < out_pix; p += NPU_DIM) {
+                uint32_t n = npu_min_u32(NPU_DIM, out_pix - p);
+                npu_mvout((uint64_t)(uintptr_t)(out + (or0 * out_c + p) * out_ch + och0),
+                          npu_acc_addr(acc_base + p, false, false), t_och, n);
             }
         }
     }

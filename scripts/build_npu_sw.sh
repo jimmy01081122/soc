@@ -23,10 +23,12 @@ OUT_DIR=$CHIPYARD_DIR/.variants/$CONFIG/npu-sw
 mkdir -p "$OUT_DIR"
 
 CFLAGS=(
-    -DPREALLOCATE=1 -DMULTITHREAD=1 -mcmodel=medany
+    -DPREALLOCATE=1 -DMULTITHREAD=1 -DBAREMETAL=1 -mcmodel=medany
     -std=gnu99 -O2 -ffast-math -fno-common -fno-builtin-printf
-    -march=rv64gc -mabi=lp64d -static -specs=htif_nano.specs
+    -fno-tree-loop-distribute-patterns
+    -march=rv64gc -Wa,-march=rv64gc -mabi=lp64d -static
     -I"$REPO_ROOT/sw/npu"
+    -I"$ROCC_TESTS/riscv-tests"
     -I"$ENV_DIR"
     -I"$COMMON_DIR"
 )

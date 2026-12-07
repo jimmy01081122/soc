@@ -1,0 +1,51 @@
+# Isolated Chipyard 1.15.0 + Verilator + RISC-V toolchain build environment
+# Zero host WSL system packages required.
+#
+# Full cleanup after project completion:
+#   docker volume rm soc-chipyard-work && docker rmi soc-chipyard:latest
+
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8 \
+    WORK_ROOT=/work
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    ca-certificates \
+    curl \
+    git \
+    autoconf \
+    automake \
+    autotools-dev \
+    bc \
+    bison \
+    bzip2 \
+    device-tree-compiler \
+    flex \
+    gawk \
+    iverilog \
+    libexpat1-dev \
+    libgmp-dev \
+    libmpc-dev \
+    libmpfr-dev \
+    libtool \
+    libusb-1.0-0-dev \
+    patch \
+    patchutils \
+    pkg-config \
+    python3 \
+    texinfo \
+    unzip \
+    wget \
+    xz-utils \
+    zlib1g-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Keep HOME caches (.sbt, .ivy2, .cache) inside the removable /work volume
+ENV HOME=/work/home
+RUN mkdir -p /work/home /work/soc
+
+WORKDIR /work/soc
+CMD ["/bin/bash"]

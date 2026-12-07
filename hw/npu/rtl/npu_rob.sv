@@ -72,6 +72,10 @@ module npu_rob #(
     localparam int LD_PTR_W = $clog2(LD_DEPTH);
     localparam int EX_PTR_W = $clog2(EX_DEPTH);
     localparam int ST_PTR_W = $clog2(ST_DEPTH);
+    // 20-bit wrap-safe sequence ID (signed window = 524,288 ops >> max single-op duration),
+    // preventing false age inversion when fast non-conflicting mvin streams advance seq_alloc
+    // while a slow DRAM mvout or DW tile is in flight.
+    localparam int SEQ_W    = 20;
 
     // -------------------------------------------------------------------------
     // Helper: 32-bit LocalAddr -> 6-bit bank mask (0 DSPs)
@@ -90,11 +94,11 @@ module npu_rob #(
             m       = 6'b000000;
             if (!is_garb) begin
                 if (is_acc) begin
-                    m[4 + a0[9]] = 1'b1;
-                    m[4 + a1[9]] = 1'b1;
+                    m[{2'b10, a0[9]}] = 1'b1;
+                    m[{2'b10, a1[9]}] = 1'b1;
                 end else begin
-                    m[a0[12:11]] = 1'b1;
-                    m[a1[12:11]] = 1'b1;
+                    m[{1'b0, a0[12:11]}] = 1'b1;
+                    m[{1'b0, a1[12:11]}] = 1'b1;
                 end
             end
             laddr_to_mask = m;
@@ -102,11 +106,11 @@ module npu_rob #(
     endfunction
 
     // Sequence-ID age check: returns 1 if seq_a is strictly older than seq_b
-    function automatic logic is_older(input logic [5:0] seq_a, input logic [5:0] seq_b);
-        logic [5:0] diff;
+    function automatic logic is_older(input logic [SEQ_W-1:0] seq_a, input logic [SEQ_W-1:0] seq_b);
+        logic [SEQ_W-1:0] diff;
         begin
             diff = seq_a - seq_b;
-            is_older = diff[5]; // negative in 2's complement (window = 32 in-flight ops > 20 max)
+            is_older = diff[SEQ_W-1];
         end
     endfunction
 
@@ -127,9 +131,9 @@ module npu_rob #(
     logic [6:0]  ld_q_funct [0:LD_DEPTH-1];
     logic [63:0] ld_q_rs1   [0:LD_DEPTH-1];
     logic [63:0] ld_q_rs2   [0:LD_DEPTH-1];
-    logic [5:0]  ld_q_rd    [0:LD_DEPTH-1];
-    logic [5:0]  ld_q_wr    [0:LD_DEPTH-1];
-    logic [5:0]  ld_q_seq   [0:LD_DEPTH-1];
+    logic [5:0]          ld_q_rd    [0:LD_DEPTH-1];
+    logic [5:0]          ld_q_wr    [0:LD_DEPTH-1];
+    logic [SEQ_W-1:0]    ld_q_seq   [0:LD_DEPTH-1];
     logic [LD_PTR_W-1:0] ld_head, ld_tail;
     logic [LD_PTR_W:0]   ld_cnt;
 
@@ -137,9 +141,9 @@ module npu_rob #(
     logic [6:0]  ex_q_funct [0:EX_DEPTH-1];
     logic [63:0] ex_q_rs1   [0:EX_DEPTH-1];
     logic [63:0] ex_q_rs2   [0:EX_DEPTH-1];
-    logic [5:0]  ex_q_rd    [0:EX_DEPTH-1];
-    logic [5:0]  ex_q_wr    [0:EX_DEPTH-1];
-    logic [5:0]  ex_q_seq   [0:EX_DEPTH-1];
+    logic [5:0]          ex_q_rd    [0:EX_DEPTH-1];
+    logic [5:0]          ex_q_wr    [0:EX_DEPTH-1];
+    logic [SEQ_W-1:0]    ex_q_seq   [0:EX_DEPTH-1];
     logic [EX_PTR_W-1:0] ex_head, ex_tail;
     logic [EX_PTR_W:0]   ex_cnt;
 
@@ -147,19 +151,22 @@ module npu_rob #(
     logic [6:0]  st_q_funct [0:ST_DEPTH-1];
     logic [63:0] st_q_rs1   [0:ST_DEPTH-1];
     logic [63:0] st_q_rs2   [0:ST_DEPTH-1];
-    logic [5:0]  st_q_rd    [0:ST_DEPTH-1];
-    logic [5:0]  st_q_wr    [0:ST_DEPTH-1];
-    logic [5:0]  st_q_seq   [0:ST_DEPTH-1];
+    logic [5:0]          st_q_rd    [0:ST_DEPTH-1];
+    logic [5:0]          st_q_wr    [0:ST_DEPTH-1];
+    logic [SEQ_W-1:0]    st_q_seq   [0:ST_DEPTH-1];
     logic [ST_PTR_W-1:0] st_head, st_tail;
     logic [ST_PTR_W:0]   st_cnt;
 
     // Active (currently executing in controller) tracking
-    logic        ld_act_v, ex_act_v, st_act_v;
-    logic [5:0]  ld_act_rd, ld_act_wr, ld_act_seq;
-    logic [5:0]  ex_act_rd, ex_act_wr, ex_act_seq;
-    logic [5:0]  st_act_rd, st_act_wr, st_act_seq;
+    logic             ld_act_v, ex_act_v, st_act_v;
+    logic [5:0]       ld_act_rd, ld_act_wr;
+    logic [SEQ_W-1:0] ld_act_seq;
+    logic [5:0]       ex_act_rd, ex_act_wr;
+    logic [SEQ_W-1:0] ex_act_seq;
+    logic [5:0]       st_act_rd, st_act_wr;
+    logic [SEQ_W-1:0] st_act_seq;
 
-    logic [5:0]  seq_alloc;
+    logic [SEQ_W-1:0] seq_alloc;
     logic [5:0]  last_preload_c_mask_q;
 
     // -------------------------------------------------------------------------
@@ -257,17 +264,17 @@ module npu_rob #(
     // -------------------------------------------------------------------------
     // Cross-queue hazard checks for head of each queue (generate-based, zero-loop)
     // -------------------------------------------------------------------------
-    wire [5:0] ld_h_rd  = ld_q_rd[ld_head];
-    wire [5:0] ld_h_wr  = ld_q_wr[ld_head];
-    wire [5:0] ld_h_seq = ld_q_seq[ld_head];
+    wire [5:0]       ld_h_rd  = ld_q_rd[ld_head];
+    wire [5:0]       ld_h_wr  = ld_q_wr[ld_head];
+    wire [SEQ_W-1:0] ld_h_seq = ld_q_seq[ld_head];
 
-    wire [5:0] ex_h_rd  = ex_q_rd[ex_head];
-    wire [5:0] ex_h_wr  = ex_q_wr[ex_head];
-    wire [5:0] ex_h_seq = ex_q_seq[ex_head];
+    wire [5:0]       ex_h_rd  = ex_q_rd[ex_head];
+    wire [5:0]       ex_h_wr  = ex_q_wr[ex_head];
+    wire [SEQ_W-1:0] ex_h_seq = ex_q_seq[ex_head];
 
-    wire [5:0] st_h_rd  = st_q_rd[st_head];
-    wire [5:0] st_h_wr  = st_q_wr[st_head];
-    wire [5:0] st_h_seq = st_q_seq[st_head];
+    wire [5:0]       st_h_rd  = st_q_rd[st_head];
+    wire [5:0]       st_h_wr  = st_q_wr[st_head];
+    wire [SEQ_W-1:0] st_h_seq = st_q_seq[st_head];
 
     logic [EX_DEPTH-1:0] ld_blk_ex_q;
     logic [ST_DEPTH-1:0] ld_blk_st_q;
@@ -279,45 +286,45 @@ module npu_rob #(
     genvar gk;
     generate
         for (gk = 0; gk < LD_DEPTH; gk++) begin : gen_ld_haz
-            wire [5:0] d_ex = ld_q_seq[gk] - ex_h_seq;
-            wire [5:0] d_st = ld_q_seq[gk] - st_h_seq;
-            assign ex_blk_ld_q[gk] = ld_q_v[gk] && d_ex[5] && |((ex_h_rd & ld_q_wr[gk]) | (ex_h_wr & (ld_q_rd[gk] | ld_q_wr[gk])));
-            assign st_blk_ld_q[gk] = ld_q_v[gk] && d_st[5] && |((st_h_rd & ld_q_wr[gk]) | (st_h_wr & (ld_q_rd[gk] | ld_q_wr[gk])));
+            wire [SEQ_W-1:0] d_ex = ld_q_seq[gk] - ex_h_seq;
+            wire [SEQ_W-1:0] d_st = ld_q_seq[gk] - st_h_seq;
+            assign ex_blk_ld_q[gk] = ld_q_v[gk] && d_ex[SEQ_W-1] && |((ex_h_rd & ld_q_wr[gk]) | (ex_h_wr & (ld_q_rd[gk] | ld_q_wr[gk])));
+            assign st_blk_ld_q[gk] = ld_q_v[gk] && d_st[SEQ_W-1] && |((st_h_rd & ld_q_wr[gk]) | (st_h_wr & (ld_q_rd[gk] | ld_q_wr[gk])));
         end
         for (gk = 0; gk < EX_DEPTH; gk++) begin : gen_ex_haz
-            wire [5:0] d_ld = ex_q_seq[gk] - ld_h_seq;
-            wire [5:0] d_st = ex_q_seq[gk] - st_h_seq;
-            assign ld_blk_ex_q[gk] = ex_q_v[gk] && d_ld[5] && |((ld_h_rd & ex_q_wr[gk]) | (ld_h_wr & (ex_q_rd[gk] | ex_q_wr[gk])));
-            assign st_blk_ex_q[gk] = ex_q_v[gk] && d_st[5] && |((st_h_rd & ex_q_wr[gk]) | (st_h_wr & (ex_q_rd[gk] | ex_q_wr[gk])));
+            wire [SEQ_W-1:0] d_ld = ex_q_seq[gk] - ld_h_seq;
+            wire [SEQ_W-1:0] d_st = ex_q_seq[gk] - st_h_seq;
+            assign ld_blk_ex_q[gk] = ex_q_v[gk] && d_ld[SEQ_W-1] && |((ld_h_rd & ex_q_wr[gk]) | (ld_h_wr & (ex_q_rd[gk] | ex_q_wr[gk])));
+            assign st_blk_ex_q[gk] = ex_q_v[gk] && d_st[SEQ_W-1] && |((st_h_rd & ex_q_wr[gk]) | (st_h_wr & (ex_q_rd[gk] | ex_q_wr[gk])));
         end
         for (gk = 0; gk < ST_DEPTH; gk++) begin : gen_st_haz
-            wire [5:0] d_ld = st_q_seq[gk] - ld_h_seq;
-            wire [5:0] d_ex = st_q_seq[gk] - ex_h_seq;
-            assign ld_blk_st_q[gk] = st_q_v[gk] && d_ld[5] && |((ld_h_rd & st_q_wr[gk]) | (ld_h_wr & (st_q_rd[gk] | st_q_wr[gk])));
-            assign ex_blk_st_q[gk] = st_q_v[gk] && d_ex[5] && |((ex_h_rd & st_q_wr[gk]) | (ex_h_wr & (st_q_rd[gk] | st_q_wr[gk])));
+            wire [SEQ_W-1:0] d_ld = st_q_seq[gk] - ld_h_seq;
+            wire [SEQ_W-1:0] d_ex = st_q_seq[gk] - ex_h_seq;
+            assign ld_blk_st_q[gk] = st_q_v[gk] && d_ld[SEQ_W-1] && |((ld_h_rd & st_q_wr[gk]) | (ld_h_wr & (st_q_rd[gk] | st_q_wr[gk])));
+            assign ex_blk_st_q[gk] = st_q_v[gk] && d_ex[SEQ_W-1] && |((ex_h_rd & st_q_wr[gk]) | (ex_h_wr & (st_q_rd[gk] | st_q_wr[gk])));
         end
     endgenerate
 
-    wire [5:0] d_ex_act_ld = ex_act_seq - ld_h_seq;
-    wire [5:0] d_st_act_ld = st_act_seq - ld_h_seq;
-    wire [5:0] d_ld_act_ex = ld_act_seq - ex_h_seq;
-    wire [5:0] d_st_act_ex = st_act_seq - ex_h_seq;
-    wire [5:0] d_ld_act_st = ld_act_seq - st_h_seq;
-    wire [5:0] d_ex_act_st = ex_act_seq - st_h_seq;
+    wire [SEQ_W-1:0] d_ex_act_ld = ex_act_seq - ld_h_seq;
+    wire [SEQ_W-1:0] d_st_act_ld = st_act_seq - ld_h_seq;
+    wire [SEQ_W-1:0] d_ld_act_ex = ld_act_seq - ex_h_seq;
+    wire [SEQ_W-1:0] d_st_act_ex = st_act_seq - ex_h_seq;
+    wire [SEQ_W-1:0] d_ld_act_st = ld_act_seq - st_h_seq;
+    wire [SEQ_W-1:0] d_ex_act_st = ex_act_seq - st_h_seq;
 
     wire ld_blocked = ld_act_v
-        || (ex_act_v && d_ex_act_ld[5] && |((ld_h_rd & ex_act_wr) | (ld_h_wr & (ex_act_rd | ex_act_wr))))
-        || (st_act_v && d_st_act_ld[5] && |((ld_h_rd & st_act_wr) | (ld_h_wr & (st_act_rd | st_act_wr))))
+        || (ex_act_v && d_ex_act_ld[SEQ_W-1] && |((ld_h_rd & ex_act_wr) | (ld_h_wr & (ex_act_rd | ex_act_wr))))
+        || (st_act_v && d_st_act_ld[SEQ_W-1] && |((ld_h_rd & st_act_wr) | (ld_h_wr & (st_act_rd | st_act_wr))))
         || (|ld_blk_ex_q) || (|ld_blk_st_q);
 
     wire ex_blocked = ex_act_v
-        || (ld_act_v && d_ld_act_ex[5] && |((ex_h_rd & ld_act_wr) | (ex_h_wr & (ld_act_rd | ld_act_wr))))
-        || (st_act_v && d_st_act_ex[5] && |((ex_h_rd & st_act_wr) | (ex_h_wr & (st_act_rd | st_act_wr))))
+        || (ld_act_v && d_ld_act_ex[SEQ_W-1] && |((ex_h_rd & ld_act_wr) | (ex_h_wr & (ld_act_rd | ld_act_wr))))
+        || (st_act_v && d_st_act_ex[SEQ_W-1] && |((ex_h_rd & st_act_wr) | (ex_h_wr & (st_act_rd | st_act_wr))))
         || (|ex_blk_ld_q) || (|ex_blk_st_q);
 
     wire st_blocked = st_act_v
-        || (ld_act_v && d_ld_act_st[5] && |((st_h_rd & ld_act_wr) | (st_h_wr & (ld_act_rd | ld_act_wr))))
-        || (ex_act_v && d_ex_act_st[5] && |((st_h_rd & ex_act_wr) | (st_h_wr & (ex_act_rd | ex_act_wr))))
+        || (ld_act_v && d_ld_act_st[SEQ_W-1] && |((st_h_rd & ld_act_wr) | (st_h_wr & (ld_act_rd | ld_act_wr))))
+        || (ex_act_v && d_ex_act_st[SEQ_W-1] && |((st_h_rd & ex_act_wr) | (st_h_wr & (ex_act_rd | ex_act_wr))))
         || (|st_blk_ld_q) || (|st_blk_ex_q);
 
     // Outputs
@@ -358,14 +365,14 @@ module npu_rob #(
             ld_act_rd <= '0; ld_act_wr <= '0; ld_act_seq <= '0;
             ex_act_rd <= '0; ex_act_wr <= '0; ex_act_seq <= '0;
             st_act_rd <= '0; st_act_wr <= '0; st_act_seq <= '0;
-            seq_alloc <= 6'd0;
+            seq_alloc <= '0;
             last_preload_c_mask_q <= 6'b000000;
             for (int k = 0; k < LD_DEPTH; k++) ld_q_v[k] <= 1'b0;
             for (int k = 0; k < EX_DEPTH; k++) ex_q_v[k] <= 1'b0;
             for (int k = 0; k < ST_DEPTH; k++) st_q_v[k] <= 1'b0;
         end else begin
             if (ld_enq || ex_enq || st_enq) begin
-                seq_alloc <= seq_alloc + 6'd1;
+                seq_alloc <= seq_alloc + {{(SEQ_W-1){1'b0}}, 1'b1};
             end
             if (ex_enq && in_funct == FUNCT_PRELOAD) begin
                 last_preload_c_mask_q <= laddr_to_mask(in_rs2[31:0], 13'd8);

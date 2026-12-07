@@ -39,55 +39,68 @@ uint64_t npu_mock_rdcycle(void) { return g_cyc; }
 #include "npu_smoke_test.c"
 #undef main
 
-// Additional 2D Conv (6x6x10 -> 3x3 s=2 p=1 -> 3x3x12) check
-static int8_t  conv_in[6 * 6 * 10];
-static int8_t  conv_wt[3 * 3 * 10 * 12];
-static int32_t conv_bias[12];
-static int8_t  conv_out[3 * 3 * 12];
+// Additional 2D Conv checks covering every MLPerf Tiny pattern:
+//  1) 3x3 s=2 p=1 (strided, non-multiple-of-8 dims)
+//  2) 3x3 s=1 p=1 (ResNet-8 standard conv)
+//  3) 1x1 s=1 p=0 (MobileNet / DS-CNN pointwise conv -> matmul fast path)
+//  4) 1x1 s=2 p=0 (ResNet-8 skip connection -> compact_k1 path)
+static int8_t  conv_in[12 * 12 * 16];
+static int8_t  conv_wt[3 * 3 * 16 * 16];
+static int32_t conv_bias[16];
+static int8_t  conv_out[12 * 12 * 16];
 
-int run_conv_test(void) {
-    for (int i = 0; i < 6 * 6 * 10; i++)      conv_in[i] = (int8_t)((i * 5 - 13) % 7);
-    for (int i = 0; i < 3 * 3 * 10 * 12; i++) conv_wt[i] = (int8_t)((i * 3 + 7) % 5 - 2);
-    for (int c = 0; c < 12; c++)              conv_bias[c] = (c - 4) * 3;
+static int check_conv_case(const char *tag, int in_r, int in_c, int in_ch, int out_ch,
+                           int k, int stride, int pad) {
+    int out_r = (in_r + 2 * pad - k) / stride + 1;
+    int out_c = (in_c + 2 * pad - k) / stride + 1;
+    for (int i = 0; i < in_r * in_c * in_ch; i++)       conv_in[i] = (int8_t)((i * 5 - 13) % 7);
+    for (int i = 0; i < k * k * in_ch * out_ch; i++)    conv_wt[i] = (int8_t)((i * 3 + 7) % 5 - 2);
+    for (int c = 0; c < out_ch; c++)                    conv_bias[c] = (c - 4) * 3;
+    for (int i = 0; i < out_r * out_c * out_ch; i++)    conv_out[i] = -99;
 
-    npu_tiled_conv_ws(6, 6, 10, 12, 3, 2, 1, 3, 3, conv_in, conv_wt, conv_bias, conv_out, NPU_ACT_RELU);
+    npu_tiled_conv_ws(in_r, in_c, in_ch, out_ch, k, stride, pad, out_r, out_c,
+                      conv_in, conv_wt, conv_bias, conv_out, NPU_ACT_RELU);
     npu_fence();
 
     int errs = 0;
-    for (int r = 0; r < 3; r++) {
-        for (int c = 0; c < 3; c++) {
-            for (int co = 0; co < 12; co++) {
+    for (int r = 0; r < out_r; r++) {
+        for (int c = 0; c < out_c; c++) {
+            for (int co = 0; co < out_ch; co++) {
                 int32_t ref = conv_bias[co];
-                for (int kr = 0; kr < 3; kr++) {
-                    for (int kc = 0; kc < 3; kc++) {
-                        int ir = r * 2 + kr - 1;
-                        int ic = c * 2 + kc - 1;
-                        if (ir < 0 || ir >= 6 || ic < 0 || ic >= 6) continue;
-                        for (int ci = 0; ci < 10; ci++) {
-                            ref += (int32_t)conv_in[(ir * 6 + ic) * 10 + ci]
-                                 * (int32_t)conv_wt[((kr * 3 + kc) * 10 + ci) * 12 + co];
+                for (int kr = 0; kr < k; kr++) {
+                    for (int kc = 0; kc < k; kc++) {
+                        int ir = r * stride + kr - pad;
+                        int ic = c * stride + kc - pad;
+                        if (ir < 0 || ir >= in_r || ic < 0 || ic >= in_c) continue;
+                        for (int ci = 0; ci < in_ch; ci++) {
+                            ref += (int32_t)conv_in[(ir * in_c + ic) * in_ch + ci]
+                                 * (int32_t)conv_wt[((kr * k + kc) * in_ch + ci) * out_ch + co];
                         }
                     }
                 }
                 int8_t exp = clamp_relu_i8(ref);
-                int8_t got = conv_out[(r * 3 + c) * 12 + co];
+                int8_t got = conv_out[(r * out_c + c) * out_ch + co];
                 if (got != exp) {
-                    if (errs < 8) printf("FAIL conv (%d,%d,%d): got=%d exp=%d\n", r, c, co, got, exp);
+                    if (errs < 8) printf("FAIL %s (%d,%d,%d): got=%d exp=%d\n", tag, r, c, co, got, exp);
                     errs++;
                 }
             }
         }
     }
-    printf("conv_6x6x10_to_12_s2_p1: errs=%d\n", errs);
+    printf("%s: errs=%d\n", tag, errs);
     return errs;
 }
 
 int run_all_tests(cmd_cb_t cb) {
     g_cb = cb;
     g_cyc = 0;
-    int r1 = npu_smoke_main();
-    int r2 = run_conv_test();
-    return r1 + r2;
+    int errs = 0;
+    errs += npu_smoke_main();
+    errs += check_conv_case("conv_6x6x10_to_12_s2_p1", 6, 6, 10, 12, 3, 2, 1);
+    errs += check_conv_case("conv_10x10x10_to_12_s1_p1", 10, 10, 10, 12, 3, 1, 1);
+    errs += check_conv_case("pw1x1_9x7x12_to_10", 9, 7, 12, 10, 1, 1, 0);
+    errs += check_conv_case("skip1x1_10x10x12_to_10_s2", 10, 10, 12, 10, 1, 2, 0);
+    return errs;
 }
 """
 

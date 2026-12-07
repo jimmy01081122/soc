@@ -38,8 +38,14 @@ rc=0
 # stdbuf -oL: a long run's output (e.g. a profiler's CSV) shows up as it is printed
 # instead of only when the stdio buffer fills, and survives a timeout kill.
 # TIMEOUT_SECS bounds the wall-clock time; the simulator runs at only ~2-3k cycles/s.
+# LOADMEM=1 (default) backdoor-loads the ELF into SimDRAM at t=0 so TSI does not spend
+# hundreds of thousands of cycles streaming the binary over 4-bit SerialTL.
+LOADMEM_ARG=()
+if [[ ${LOADMEM:-1} != 0 ]]; then
+    LOADMEM_ARG=("+loadmem=$BINARY")
+fi
 timeout "${TIMEOUT_SECS:-3600}" stdbuf -oL -eL "$SIM" +permissive +dramsim +dramsim_ini_dir="$DRAM" \
-    +max-cycles="$MAX_CYCLES" +permissive-off "$BINARY" > "$LOG" 2>&1 || rc=$?
+    "${LOADMEM_ARG[@]}" +max-cycles="$MAX_CYCLES" +permissive-off "$BINARY" > "$LOG" 2>&1 || rc=$?
 wall=$(( $(date +%s) - start ))
 
 # A cycle-limit timeout prints "*** FAILED *** (timeout) after N simulation cycles",

@@ -24,6 +24,7 @@ static int8_t clamp_relu_i8(int32_t v) {
 
 int main(void) {
     int errs = 0;
+    printf("NPU_SMOKE_START\n");
 
     // 1. 16x16 WS Matmul + Bias + ReLU
     for (int i = 0; i < 16 * 16; i++) {

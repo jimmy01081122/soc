@@ -1,16 +1,16 @@
 # Chipyard 環境紀錄
 
-由 `scripts/setup_chipyard.sh` 產生，2026-10-30 14:02 UTC。
+由 `scripts/setup_chipyard.sh` 產生，2026-12-07 15:58 UTC。
 
 ## 主機
 
 | 項目 | 值 |
 |---|---|
-| OS | Ubuntu 24.04.5 LTS，kernel 6.18.44-fc-v185 |
+| OS | Ubuntu 24.04.5 LTS，kernel 6.18.58.1-microsoft-standard-WSL2 |
 | glibc | 2.39 |
-| CPU | 4 核 |
-| 記憶體 | 15 GiB |
-| 磁碟可用（/home/user） | 18G |
+| CPU | 12 核 |
+| 記憶體 | 14 GiB |
+| 磁碟可用（/work） | 936G |
 
 ## 版本
 
@@ -18,7 +18,7 @@
 |---|---|
 | Miniforge | 26.7.2-1 |
 | conda | 26.7.2 |
-| conda-lock | 4.0.4 |
+| conda-lock | 4.1.0 |
 | conda lockfile | `conda-reqs/conda-lock-reqs/conda-requirements-riscv-tools-linux-64-lean.conda-lock.yml` |
 | Chipyard | 1.15.0（`157dd69e49b9866be2bf8db390ee78bc38cd4438`） |
 | generators/gemmini | `8c3f9923a44a2fe2c7930587be297d6d4f8c09ca` |
@@ -37,21 +37,21 @@
 
 | 步驟 | 狀態 | 開始（UTC） | 秒數 |
 |---|---|---|---|
-| miniforge | ok | 2026-10-30 13:37 | 15 |
-| clone | ok | 2026-10-30 13:37 | 2 |
-| conda | ok | 2026-10-30 13:37 | 86 |
-| submodules | ok | 2026-10-30 13:39 | 74 |
-| buildsetup | failed(2) | 2026-10-30 13:40 | 286 |
-| toolchain | ok | 2026-10-30 13:49 | 271 |
-| scalacompile | ok | 2026-10-30 13:56 | 290 |
-| circt | ok | 2026-10-30 14:01 | 33 |
-| libgemmini | ok | 2026-10-30 14:02 | 3 |
+| miniforge | ok | 2026-12-07 15:39 | 13 |
+| clone | ok | 2026-12-07 15:39 | 1 |
+| conda | ok | 2026-12-07 15:39 | 68 |
+| submodules | failed(1) | 2026-12-07 15:41 | 79 |
+| submodules | failed(1) | 2026-12-07 15:43 | 3 |
+| toolchain | ok | 2026-12-07 15:45 | 161 |
+| scalacompile | ok | 2026-12-07 15:47 | 536 |
+| circt | failed(2) | 2026-12-07 15:56 | 1 |
+| circt | ok | 2026-12-07 15:58 | 50 |
+| libgemmini | ok | 2026-12-07 15:58 | 1 |
 
 ## 磁碟用量
 
 | 路徑 | 大小 |
 |---|---|
-| `/home/user/chipyard` | 11G |
-| `/home/user/chipyard/.conda-env` | 7.3G |
-| `/home/user/miniforge3` | 5.2G |
-| `/root/.cache/coursier` | 223M |
+| `/work/chipyard` | 11G |
+| `/work/chipyard/.conda-env` | 7.3G |
+| `/work/miniforge3` | 5.3G |
