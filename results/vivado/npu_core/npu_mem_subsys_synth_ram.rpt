@@ -1,0 +1,192 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+---------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2025.2 (win64) Build 6299465 Fri Nov 14 19:35:11 GMT 2025
+| Date         : Mon Dec  7 20:53:47 2026
+| Host         : owner running 64-bit major release  (build 9200)
+| Command      : report_ram_utilization -file npu_mem_subsys_synth_ram.rpt
+| Design       : npu_mem_subsys
+| Device       : xc7z020clg400-1
+| Speed File   : -1
+---------------------------------------------------------------------------------------------------------------------------------------------
+
+RAM Usage Information
+
+Table of Contents
+-----------------
+1. Summary
+2. Memory Description
+3. Memory Utilization - Inferred
+4. Memory Performance - Inferred
+5. Block Ram / URAM Memory Power - Inferred
+
+1. Summary
+----------
+
++--------------------------+------------+-----------+-------+-----------+
+| Memory Type              | Total Used | Available | Util% | Inferred% |
++--------------------------+------------+-----------+-------+-----------+
+| BlockRAM                 |         24 |       140 | 17.14 |    100.00 |
+|  RAMB36E1                |         24 |           |       |    100.00 |
+| LUTMs as Distributed RAM |          0 |     17400 |  0.00 |      0.00 |
++--------------------------+------------+-----------+-------+-----------+
+*  Each RAMB18 is calculated as 0.5 BlockRAM
+**  Tables 2, 3, 4 and 5 cover RAMs inferred by Vivado Synthesis using XPMs or RTL inference
+***  XRAMs are not reported for detailed tables
+
+
+2. Memory Description
+---------------------
+
++------------------------------------+------------+-----------+-------------+------------------------+------------------------+
+| Memory Name                        | Array Size | RAM_STYLE | Memory Type | Port 1 Dimension / Map | Port 2 Dimension / Map |
++------------------------------------+------------+-----------+-------------+------------------------+------------------------+
+| gen_acc_bank[0].u_acc/mem          |     131072 |           | RAM_SDP     | 512x256                | 512x256                |
+|  gen_acc_bank[0].u_acc/mem_reg_0   |      32768 |     BLOCK |             |  B:B:512x64            |  A:A:512x64            |
+|  gen_acc_bank[0].u_acc/mem_reg_1   |      32768 |     BLOCK |             |  B:B:512x64            |  A:A:512x64            |
+|  gen_acc_bank[0].u_acc/mem_reg_2   |      32768 |     BLOCK |             |  B:B:512x64            |  A:A:512x64            |
+|  gen_acc_bank[0].u_acc/mem_reg_3   |      32768 |     BLOCK |             |  B:B:512x64            |  A:A:512x64            |
+| gen_acc_bank[1].u_acc/mem          |     131072 |           | RAM_SDP     | 512x256                | 512x256                |
+|  gen_acc_bank[1].u_acc/mem_reg_0   |      32768 |     BLOCK |             |  B:B:512x64            |  A:A:512x64            |
+|  gen_acc_bank[1].u_acc/mem_reg_1   |      32768 |     BLOCK |             |  B:B:512x64            |  A:A:512x64            |
+|  gen_acc_bank[1].u_acc/mem_reg_2   |      32768 |     BLOCK |             |  B:B:512x64            |  A:A:512x64            |
+|  gen_acc_bank[1].u_acc/mem_reg_3   |      32768 |     BLOCK |             |  B:B:512x64            |  A:A:512x64            |
+| gen_spad_bank[0].u_spad/mem        |     131072 |           | RAM_SDP     | 2048x64                | 2048x64                |
+|  gen_spad_bank[0].u_spad/mem_reg_0 |      32768 |     BLOCK |             |  A:A:2048x16           |  B:B:2048x16           |
+|  gen_spad_bank[0].u_spad/mem_reg_1 |      32768 |     BLOCK |             |  A:A:2048x16           |  B:B:2048x16           |
+|  gen_spad_bank[0].u_spad/mem_reg_2 |      32768 |     BLOCK |             |  A:A:2048x16           |  B:B:2048x16           |
+|  gen_spad_bank[0].u_spad/mem_reg_3 |      32768 |     BLOCK |             |  A:A:2048x16           |  B:B:2048x16           |
+| gen_spad_bank[1].u_spad/mem        |     131072 |           | RAM_SDP     | 2048x64                | 2048x64                |
+|  gen_spad_bank[1].u_spad/mem_reg_0 |      32768 |     BLOCK |             |  A:A:2048x16           |  B:B:2048x16           |
+|  gen_spad_bank[1].u_spad/mem_reg_1 |      32768 |     BLOCK |             |  A:A:2048x16           |  B:B:2048x16           |
+|  gen_spad_bank[1].u_spad/mem_reg_2 |      32768 |     BLOCK |             |  A:A:2048x16           |  B:B:2048x16           |
+|  gen_spad_bank[1].u_spad/mem_reg_3 |      32768 |     BLOCK |             |  A:A:2048x16           |  B:B:2048x16           |
+| gen_spad_bank[2].u_spad/mem        |     131072 |           | RAM_SDP     | 2048x64                | 2048x64                |
+|  gen_spad_bank[2].u_spad/mem_reg_0 |      32768 |     BLOCK |             |  A:A:2048x16           |  B:B:2048x16           |
+|  gen_spad_bank[2].u_spad/mem_reg_1 |      32768 |     BLOCK |             |  A:A:2048x16           |  B:B:2048x16           |
+|  gen_spad_bank[2].u_spad/mem_reg_2 |      32768 |     BLOCK |             |  A:A:2048x16           |  B:B:2048x16           |
+|  gen_spad_bank[2].u_spad/mem_reg_3 |      32768 |     BLOCK |             |  A:A:2048x16           |  B:B:2048x16           |
+| gen_spad_bank[3].u_spad/mem        |     131072 |           | RAM_SDP     | 2048x64                | 2048x64                |
+|  gen_spad_bank[3].u_spad/mem_reg_0 |      32768 |     BLOCK |             |  A:A:2048x16           |  B:B:2048x16           |
+|  gen_spad_bank[3].u_spad/mem_reg_1 |      32768 |     BLOCK |             |  A:A:2048x16           |  B:B:2048x16           |
+|  gen_spad_bank[3].u_spad/mem_reg_2 |      32768 |     BLOCK |             |  A:A:2048x16           |  B:B:2048x16           |
+|  gen_spad_bank[3].u_spad/mem_reg_3 |      32768 |     BLOCK |             |  A:A:2048x16           |  B:B:2048x16           |
++------------------------------------+------------+-----------+-------------+------------------------+------------------------+
+
+
+3. Memory Utilization - Inferred
+--------------------------------
+
++------------------------------------+-----------+-----------+----------------+-----------+-----------+---------+---------------+---------------+---------+---------------+---------------+---------+---------------+---------------+---------+---------------+---------------+
+| Memory Name                        | Primitive | RAM STYLE | Available Bits | Used Bits | Bit Util% | A Depth | A Depth Avail | A Depth Util% | A Width | A Width Avail | A Width Util% | B Depth | B Depth Avail | B Depth Util% | B Width | B Width Avail | B Width Util% |
++------------------------------------+-----------+-----------+----------------+-----------+-----------+---------+---------------+---------------+---------+---------------+---------------+---------+---------------+---------------+---------+---------------+---------------+
+| gen_acc_bank[0].u_acc/mem          |           |           |                |           |           |         |               |               |         |               |               |         |               |               |         |               |               |
+|  gen_acc_bank[0].u_acc/mem_reg_0   | RAMB36E1  |     BLOCK |          36864 |     32768 |     88.89 |     512 |           512 |        100.00 |      64 |            72 |         88.89 |     512 |           512 |        100.00 |      64 |            72 |         88.89 |
+|  gen_acc_bank[0].u_acc/mem_reg_1   | RAMB36E1  |     BLOCK |          36864 |     32768 |     88.89 |     512 |           512 |        100.00 |      64 |            72 |         88.89 |     512 |           512 |        100.00 |      64 |            72 |         88.89 |
+|  gen_acc_bank[0].u_acc/mem_reg_2   | RAMB36E1  |     BLOCK |          36864 |     32768 |     88.89 |     512 |           512 |        100.00 |      64 |            72 |         88.89 |     512 |           512 |        100.00 |      64 |            72 |         88.89 |
+|  gen_acc_bank[0].u_acc/mem_reg_3   | RAMB36E1  |     BLOCK |          36864 |     32768 |     88.89 |     512 |           512 |        100.00 |      64 |            72 |         88.89 |     512 |           512 |        100.00 |      64 |            72 |         88.89 |
+| gen_acc_bank[1].u_acc/mem          |           |           |                |           |           |         |               |               |         |               |               |         |               |               |         |               |               |
+|  gen_acc_bank[1].u_acc/mem_reg_0   | RAMB36E1  |     BLOCK |          36864 |     32768 |     88.89 |     512 |           512 |        100.00 |      64 |            72 |         88.89 |     512 |           512 |        100.00 |      64 |            72 |         88.89 |
+|  gen_acc_bank[1].u_acc/mem_reg_1   | RAMB36E1  |     BLOCK |          36864 |     32768 |     88.89 |     512 |           512 |        100.00 |      64 |            72 |         88.89 |     512 |           512 |        100.00 |      64 |            72 |         88.89 |
+|  gen_acc_bank[1].u_acc/mem_reg_2   | RAMB36E1  |     BLOCK |          36864 |     32768 |     88.89 |     512 |           512 |        100.00 |      64 |            72 |         88.89 |     512 |           512 |        100.00 |      64 |            72 |         88.89 |
+|  gen_acc_bank[1].u_acc/mem_reg_3   | RAMB36E1  |     BLOCK |          36864 |     32768 |     88.89 |     512 |           512 |        100.00 |      64 |            72 |         88.89 |     512 |           512 |        100.00 |      64 |            72 |         88.89 |
+| gen_spad_bank[0].u_spad/mem        |           |           |                |           |           |         |               |               |         |               |               |         |               |               |         |               |               |
+|  gen_spad_bank[0].u_spad/mem_reg_0 | RAMB36E1  |     BLOCK |          36864 |     32768 |     88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |
+|  gen_spad_bank[0].u_spad/mem_reg_1 | RAMB36E1  |     BLOCK |          36864 |     32768 |     88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |
+|  gen_spad_bank[0].u_spad/mem_reg_2 | RAMB36E1  |     BLOCK |          36864 |     32768 |     88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |
+|  gen_spad_bank[0].u_spad/mem_reg_3 | RAMB36E1  |     BLOCK |          36864 |     32768 |     88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |
+| gen_spad_bank[1].u_spad/mem        |           |           |                |           |           |         |               |               |         |               |               |         |               |               |         |               |               |
+|  gen_spad_bank[1].u_spad/mem_reg_0 | RAMB36E1  |     BLOCK |          36864 |     32768 |     88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |
+|  gen_spad_bank[1].u_spad/mem_reg_1 | RAMB36E1  |     BLOCK |          36864 |     32768 |     88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |
+|  gen_spad_bank[1].u_spad/mem_reg_2 | RAMB36E1  |     BLOCK |          36864 |     32768 |     88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |
+|  gen_spad_bank[1].u_spad/mem_reg_3 | RAMB36E1  |     BLOCK |          36864 |     32768 |     88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |
+| gen_spad_bank[2].u_spad/mem        |           |           |                |           |           |         |               |               |         |               |               |         |               |               |         |               |               |
+|  gen_spad_bank[2].u_spad/mem_reg_0 | RAMB36E1  |     BLOCK |          36864 |     32768 |     88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |
+|  gen_spad_bank[2].u_spad/mem_reg_1 | RAMB36E1  |     BLOCK |          36864 |     32768 |     88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |
+|  gen_spad_bank[2].u_spad/mem_reg_2 | RAMB36E1  |     BLOCK |          36864 |     32768 |     88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |
+|  gen_spad_bank[2].u_spad/mem_reg_3 | RAMB36E1  |     BLOCK |          36864 |     32768 |     88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |
+| gen_spad_bank[3].u_spad/mem        |           |           |                |           |           |         |               |               |         |               |               |         |               |               |         |               |               |
+|  gen_spad_bank[3].u_spad/mem_reg_0 | RAMB36E1  |     BLOCK |          36864 |     32768 |     88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |
+|  gen_spad_bank[3].u_spad/mem_reg_1 | RAMB36E1  |     BLOCK |          36864 |     32768 |     88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |
+|  gen_spad_bank[3].u_spad/mem_reg_2 | RAMB36E1  |     BLOCK |          36864 |     32768 |     88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |
+|  gen_spad_bank[3].u_spad/mem_reg_3 | RAMB36E1  |     BLOCK |          36864 |     32768 |     88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |    2048 |          2048 |        100.00 |      16 |            18 |         88.89 |
++------------------------------------+-----------+-----------+----------------+-----------+-----------+---------+---------------+---------------+---------+---------------+---------------+---------+---------------+---------------+---------+---------------+---------------+
+
+
+4. Memory Performance - Inferred
+--------------------------------
+
++------------------------------------+-----------+------------------------+------------------------+-------------+-------------------------+-------------+-------------------------+-----------+--------+--------+---------+-----------+--------+--------+---------+
+| Memory Name                        | Primitive | Port 1 Dimension / Map | Port 2 Dimension / Map | Port A Type | Port A Requirement (ns) | Port B Type | Port B Requirement (ns) | A Cascade | IREG_A | OREG_A | DOA_REG | B Cascade | IREG_B | OREG_B | DOB_REG |
++------------------------------------+-----------+------------------------+------------------------+-------------+-------------------------+-------------+-------------------------+-----------+--------+--------+---------+-----------+--------+--------+---------+
+| gen_acc_bank[0].u_acc/mem          |           | 512x256                | 512x256                |             |                         |             |                         |           |        |        |         |           |        |        |         |
+|  gen_acc_bank[0].u_acc/mem_reg_0   | RAMB36E1  |  B:B:512x64            |  A:A:512x64            |        Read |                    10.0 |       Write |                    10.0 |           |        |        |       0 |           |        |        |       0 |
+|  gen_acc_bank[0].u_acc/mem_reg_1   | RAMB36E1  |  B:B:512x64            |  A:A:512x64            |        Read |                    10.0 |       Write |                    10.0 |           |        |        |       0 |           |        |        |       0 |
+|  gen_acc_bank[0].u_acc/mem_reg_2   | RAMB36E1  |  B:B:512x64            |  A:A:512x64            |        Read |                    10.0 |       Write |                    10.0 |           |        |        |       0 |           |        |        |       0 |
+|  gen_acc_bank[0].u_acc/mem_reg_3   | RAMB36E1  |  B:B:512x64            |  A:A:512x64            |        Read |                    10.0 |       Write |                    10.0 |           |        |        |       0 |           |        |        |       0 |
+| gen_acc_bank[1].u_acc/mem          |           | 512x256                | 512x256                |             |                         |             |                         |           |        |        |         |           |        |        |         |
+|  gen_acc_bank[1].u_acc/mem_reg_0   | RAMB36E1  |  B:B:512x64            |  A:A:512x64            |        Read |                    10.0 |       Write |                    10.0 |           |        |        |       0 |           |        |        |       0 |
+|  gen_acc_bank[1].u_acc/mem_reg_1   | RAMB36E1  |  B:B:512x64            |  A:A:512x64            |        Read |                    10.0 |       Write |                    10.0 |           |        |        |       0 |           |        |        |       0 |
+|  gen_acc_bank[1].u_acc/mem_reg_2   | RAMB36E1  |  B:B:512x64            |  A:A:512x64            |        Read |                    10.0 |       Write |                    10.0 |           |        |        |       0 |           |        |        |       0 |
+|  gen_acc_bank[1].u_acc/mem_reg_3   | RAMB36E1  |  B:B:512x64            |  A:A:512x64            |        Read |                    10.0 |       Write |                    10.0 |           |        |        |       0 |           |        |        |       0 |
+| gen_spad_bank[0].u_spad/mem        |           | 2048x64                | 2048x64                |             |                         |             |                         |           |        |        |         |           |        |        |         |
+|  gen_spad_bank[0].u_spad/mem_reg_0 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |       Write |                    10.0 |        Read |                    10.0 |           |        |        |       0 |           |        |        |       0 |
+|  gen_spad_bank[0].u_spad/mem_reg_1 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |       Write |                    10.0 |        Read |                    10.0 |           |        |        |       0 |           |        |        |       0 |
+|  gen_spad_bank[0].u_spad/mem_reg_2 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |       Write |                    10.0 |        Read |                    10.0 |           |        |        |       0 |           |        |        |       0 |
+|  gen_spad_bank[0].u_spad/mem_reg_3 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |       Write |                    10.0 |        Read |                    10.0 |           |        |        |       0 |           |        |        |       0 |
+| gen_spad_bank[1].u_spad/mem        |           | 2048x64                | 2048x64                |             |                         |             |                         |           |        |        |         |           |        |        |         |
+|  gen_spad_bank[1].u_spad/mem_reg_0 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |       Write |                    10.0 |        Read |                    10.0 |           |        |        |       0 |           |        |        |       0 |
+|  gen_spad_bank[1].u_spad/mem_reg_1 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |       Write |                    10.0 |        Read |                    10.0 |           |        |        |       0 |           |        |        |       0 |
+|  gen_spad_bank[1].u_spad/mem_reg_2 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |       Write |                    10.0 |        Read |                    10.0 |           |        |        |       0 |           |        |        |       0 |
+|  gen_spad_bank[1].u_spad/mem_reg_3 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |       Write |                    10.0 |        Read |                    10.0 |           |        |        |       0 |           |        |        |       0 |
+| gen_spad_bank[2].u_spad/mem        |           | 2048x64                | 2048x64                |             |                         |             |                         |           |        |        |         |           |        |        |         |
+|  gen_spad_bank[2].u_spad/mem_reg_0 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |       Write |                    10.0 |        Read |                    10.0 |           |        |        |       0 |           |        |        |       0 |
+|  gen_spad_bank[2].u_spad/mem_reg_1 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |       Write |                    10.0 |        Read |                    10.0 |           |        |        |       0 |           |        |        |       0 |
+|  gen_spad_bank[2].u_spad/mem_reg_2 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |       Write |                    10.0 |        Read |                    10.0 |           |        |        |       0 |           |        |        |       0 |
+|  gen_spad_bank[2].u_spad/mem_reg_3 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |       Write |                    10.0 |        Read |                    10.0 |           |        |        |       0 |           |        |        |       0 |
+| gen_spad_bank[3].u_spad/mem        |           | 2048x64                | 2048x64                |             |                         |             |                         |           |        |        |         |           |        |        |         |
+|  gen_spad_bank[3].u_spad/mem_reg_0 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |       Write |                    10.0 |        Read |                    10.0 |           |        |        |       0 |           |        |        |       0 |
+|  gen_spad_bank[3].u_spad/mem_reg_1 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |       Write |                    10.0 |        Read |                    10.0 |           |        |        |       0 |           |        |        |       0 |
+|  gen_spad_bank[3].u_spad/mem_reg_2 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |       Write |                    10.0 |        Read |                    10.0 |           |        |        |       0 |           |        |        |       0 |
+|  gen_spad_bank[3].u_spad/mem_reg_3 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |       Write |                    10.0 |        Read |                    10.0 |           |        |        |       0 |           |        |        |       0 |
++------------------------------------+-----------+------------------------+------------------------+-------------+-------------------------+-------------+-------------------------+-----------+--------+--------+---------+-----------+--------+--------+---------+
+
+
+5. Block Ram / URAM Memory Power - Inferred
+-------------------------------------------
+
++------------------------------------+-----------+------------------------+------------------------+--------------------+---------------+-------------------+-----------+--------------------+---------------+-------------------+-----------+
+| Memory Name                        | Primitive | Port 1 Dimension / Map | Port 2 Dimension / Map | Port A Power Gated | Port A Enable | Port A WRITE_MODE | A Cascade | Port B Power Gated | Port B Enable | Port B WRITE_MODE | B Cascade |
++------------------------------------+-----------+------------------------+------------------------+--------------------+---------------+-------------------+-----------+--------------------+---------------+-------------------+-----------+
+| gen_acc_bank[0].u_acc/mem          |           | 512x256                | 512x256                |                    |               |                   |           |                    |               |                   |           |
+|  gen_acc_bank[0].u_acc/mem_reg_0   | RAMB36E1  |  B:B:512x64            |  A:A:512x64            |                    |        SIGNAL |        READ_FIRST |           |                    |        SIGNAL |        READ_FIRST |           |
+|  gen_acc_bank[0].u_acc/mem_reg_1   | RAMB36E1  |  B:B:512x64            |  A:A:512x64            |                    |        SIGNAL |        READ_FIRST |           |                    |        SIGNAL |        READ_FIRST |           |
+|  gen_acc_bank[0].u_acc/mem_reg_2   | RAMB36E1  |  B:B:512x64            |  A:A:512x64            |                    |        SIGNAL |        READ_FIRST |           |                    |        SIGNAL |        READ_FIRST |           |
+|  gen_acc_bank[0].u_acc/mem_reg_3   | RAMB36E1  |  B:B:512x64            |  A:A:512x64            |                    |        SIGNAL |        READ_FIRST |           |                    |        SIGNAL |        READ_FIRST |           |
+| gen_acc_bank[1].u_acc/mem          |           | 512x256                | 512x256                |                    |               |                   |           |                    |               |                   |           |
+|  gen_acc_bank[1].u_acc/mem_reg_0   | RAMB36E1  |  B:B:512x64            |  A:A:512x64            |                    |        SIGNAL |        READ_FIRST |           |                    |        SIGNAL |        READ_FIRST |           |
+|  gen_acc_bank[1].u_acc/mem_reg_1   | RAMB36E1  |  B:B:512x64            |  A:A:512x64            |                    |        SIGNAL |        READ_FIRST |           |                    |        SIGNAL |        READ_FIRST |           |
+|  gen_acc_bank[1].u_acc/mem_reg_2   | RAMB36E1  |  B:B:512x64            |  A:A:512x64            |                    |        SIGNAL |        READ_FIRST |           |                    |        SIGNAL |        READ_FIRST |           |
+|  gen_acc_bank[1].u_acc/mem_reg_3   | RAMB36E1  |  B:B:512x64            |  A:A:512x64            |                    |        SIGNAL |        READ_FIRST |           |                    |        SIGNAL |        READ_FIRST |           |
+| gen_spad_bank[0].u_spad/mem        |           | 2048x64                | 2048x64                |                    |               |                   |           |                    |               |                   |           |
+|  gen_spad_bank[0].u_spad/mem_reg_0 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |                    |        SIGNAL |        READ_FIRST |           |                    |        SIGNAL |       WRITE_FIRST |           |
+|  gen_spad_bank[0].u_spad/mem_reg_1 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |                    |        SIGNAL |        READ_FIRST |           |                    |        SIGNAL |       WRITE_FIRST |           |
+|  gen_spad_bank[0].u_spad/mem_reg_2 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |                    |        SIGNAL |        READ_FIRST |           |                    |        SIGNAL |       WRITE_FIRST |           |
+|  gen_spad_bank[0].u_spad/mem_reg_3 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |                    |        SIGNAL |        READ_FIRST |           |                    |        SIGNAL |       WRITE_FIRST |           |
+| gen_spad_bank[1].u_spad/mem        |           | 2048x64                | 2048x64                |                    |               |                   |           |                    |               |                   |           |
+|  gen_spad_bank[1].u_spad/mem_reg_0 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |                    |        SIGNAL |        READ_FIRST |           |                    |        SIGNAL |       WRITE_FIRST |           |
+|  gen_spad_bank[1].u_spad/mem_reg_1 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |                    |        SIGNAL |        READ_FIRST |           |                    |        SIGNAL |       WRITE_FIRST |           |
+|  gen_spad_bank[1].u_spad/mem_reg_2 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |                    |        SIGNAL |        READ_FIRST |           |                    |        SIGNAL |       WRITE_FIRST |           |
+|  gen_spad_bank[1].u_spad/mem_reg_3 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |                    |        SIGNAL |        READ_FIRST |           |                    |        SIGNAL |       WRITE_FIRST |           |
+| gen_spad_bank[2].u_spad/mem        |           | 2048x64                | 2048x64                |                    |               |                   |           |                    |               |                   |           |
+|  gen_spad_bank[2].u_spad/mem_reg_0 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |                    |        SIGNAL |        READ_FIRST |           |                    |        SIGNAL |       WRITE_FIRST |           |
+|  gen_spad_bank[2].u_spad/mem_reg_1 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |                    |        SIGNAL |        READ_FIRST |           |                    |        SIGNAL |       WRITE_FIRST |           |
+|  gen_spad_bank[2].u_spad/mem_reg_2 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |                    |        SIGNAL |        READ_FIRST |           |                    |        SIGNAL |       WRITE_FIRST |           |
+|  gen_spad_bank[2].u_spad/mem_reg_3 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |                    |        SIGNAL |        READ_FIRST |           |                    |        SIGNAL |       WRITE_FIRST |           |
+| gen_spad_bank[3].u_spad/mem        |           | 2048x64                | 2048x64                |                    |               |                   |           |                    |               |                   |           |
+|  gen_spad_bank[3].u_spad/mem_reg_0 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |                    |        SIGNAL |        READ_FIRST |           |                    |        SIGNAL |       WRITE_FIRST |           |
+|  gen_spad_bank[3].u_spad/mem_reg_1 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |                    |        SIGNAL |        READ_FIRST |           |                    |        SIGNAL |       WRITE_FIRST |           |
+|  gen_spad_bank[3].u_spad/mem_reg_2 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |                    |        SIGNAL |        READ_FIRST |           |                    |        SIGNAL |       WRITE_FIRST |           |
+|  gen_spad_bank[3].u_spad/mem_reg_3 | RAMB36E1  |  A:A:2048x16           |  B:B:2048x16           |                    |        SIGNAL |        READ_FIRST |           |                    |        SIGNAL |       WRITE_FIRST |           |
++------------------------------------+-----------+------------------------+------------------------+--------------------+---------------+-------------------+-----------+--------------------+---------------+-------------------+-----------+
+
+

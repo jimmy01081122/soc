@@ -1,0 +1,17 @@
+# Project-local Python virtual environment (easy cleanup: rm -rf .venv)
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# RTL simulation & Vivado temporary artifacts
+sim_build/
+*.vvp
+*.vcd
+*.fst
+*.dcp
+*.jou
+*.log
+*.str
+.Xil/
+results.xml
