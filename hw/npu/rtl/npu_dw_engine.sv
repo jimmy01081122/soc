@@ -47,7 +47,9 @@ module npu_dw_engine #(
     output logic [SPAD_ADDR_W-1:0]      spad_rd_addr,
     input  logic [DIM*ELEM_W-1:0]       spad_rd_data,
 
-    // Accumulator write port
+    // Accumulator write port + 1-cycle lookahead pre-read for accumulate=1 RMW
+    output logic                        acc_preread_en,
+    output logic [ACC_ADDR_W-1:0]       acc_preread_addr,
     output logic                        acc_wr_en,
     output logic                        acc_wr_accum,
     output logic [ACC_ADDR_W-1:0]       acc_wr_addr,
@@ -98,41 +100,25 @@ module npu_dw_engine #(
     logic [ACC_ADDR_W-1:0]  mac_out_addr_d1;
 
     // Shift-add helper for stride (1..4) * in_row_stride without DSPs
-    logic [SPAD_ADDR_W-1:0] stride_mul_row;
-    always_comb begin
-        unique case (cfg_stride[2:0])
-            3'd1:    stride_mul_row = cfg_in_row_stride[SPAD_ADDR_W-1:0];
-            3'd2:    stride_mul_row = cfg_in_row_stride[SPAD_ADDR_W-1:0] << 1;
-            3'd3:    stride_mul_row = cfg_in_row_stride[SPAD_ADDR_W-1:0] + (cfg_in_row_stride[SPAD_ADDR_W-1:0] << 1);
-            3'd4:    stride_mul_row = cfg_in_row_stride[SPAD_ADDR_W-1:0] << 2;
-            default: stride_mul_row = cfg_in_row_stride[SPAD_ADDR_W-1:0];
-        endcase
-    end
+    wire [SPAD_ADDR_W-1:0] row_s = cfg_in_row_stride[SPAD_ADDR_W-1:0];
+    wire [SPAD_ADDR_W-1:0] stride_mul_row =
+        (cfg_stride[2:0] == 3'd2) ? (row_s << 1) :
+        (cfg_stride[2:0] == 3'd3) ? (row_s + (row_s << 1)) :
+        (cfg_stride[2:0] == 3'd4) ? (row_s << 2) : row_s;
 
-    // Small 4x4 lookup / shift-add for kh*kw (kh, kw in 1..5)
-    logic [4:0] kh_mul_kw;
-    always_comb begin
-        kh_mul_kw = 5'd0;
-        for (int b = 0; b < 3; b++) begin
-            if (cfg_kh[b]) kh_mul_kw = kh_mul_kw + ({1'b0, cfg_kw} << b);
-        end
-    end
+    // Small shift-add for kh*kw (kh, kw in 1..5, pure combinational wire, 0 DSPs)
+    wire [4:0] kh_mul_kw =
+        (cfg_kh[0] ? {1'b0, cfg_kw}       : 5'd0) +
+        (cfg_kh[1] ? {cfg_kw, 1'b0}       : 5'd0) +
+        (cfg_kh[2] ? {cfg_kw[2:0], 2'b00} : 5'd0);
 
     assign cmd_ready = (state == ST_IDLE);
     assign busy      = (state != ST_IDLE);
 
     // Scratchpad read control
-    always_comb begin
-        spad_rd_en   = 1'b0;
-        spad_rd_addr = '0;
-        if (state == ST_LOAD_W) begin
-            spad_rd_en   = 1'b1;
-            spad_rd_addr = w_rd_ptr;
-        end else if (state == ST_COMPUTE) begin
-            spad_rd_en   = 1'b1;
-            spad_rd_addr = in_kr_base + {{(SPAD_ADDR_W-4){1'b0}}, kc_cnt};
-        end
-    end
+    assign spad_rd_en   = (state == ST_LOAD_W) || (state == ST_COMPUTE);
+    assign spad_rd_addr = (state == ST_LOAD_W) ? w_rd_ptr :
+                          (state == ST_COMPUTE) ? (in_kr_base + {{(SPAD_ADDR_W-4){1'b0}}, kc_cnt}) : '0;
 
     // Main FSM & address counters
     always_ff @(posedge clk) begin
@@ -308,6 +294,10 @@ module npu_dw_engine #(
             assign acc_wr_data[ch*ACC_W +: ACC_W] = acc_ch_q;
         end
     endgenerate
+
+    // 1-cycle lookahead for Accumulator accumulate=1 pre-read
+    assign acc_preread_en   = mac_v_d1 && mac_last_d1 && accum_q;
+    assign acc_preread_addr = mac_out_addr_d1;
 
     // Align accumulator write-enable and address with acc_ch_q output
     always_ff @(posedge clk) begin

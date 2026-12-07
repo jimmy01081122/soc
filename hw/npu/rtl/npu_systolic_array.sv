@@ -32,6 +32,7 @@ module npu_systolic_array #(
     input  logic [DIM*ACC_W-1:0]        d_vec_in,
 
     // Aligned output vector C[i][0..DIM-1]
+    output logic                        out_valid_pre1, // 1 cycle ahead of out_valid (for Acc RMW pre-read)
     output logic                        out_valid,
     output logic [DIM*ACC_W-1:0]        c_vec_out
 );
@@ -157,6 +158,7 @@ module npu_systolic_array #(
             valid_pipe <= {valid_pipe[LATENCY-2:0], in_valid};
         end
     end
-    assign out_valid = valid_pipe[LATENCY-1];
+    assign out_valid_pre1 = valid_pipe[LATENCY-2];
+    assign out_valid      = valid_pipe[LATENCY-1];
 
 endmodule

@@ -120,6 +120,7 @@ module tb_systolic;
     logic in_valid = 0;
     logic [DIM*8-1:0] a_vec_in = '0;
     logic [DIM*32-1:0] d_vec_in = '0;
+    logic out_valid_pre1;
     logic out_valid;
     logic [DIM*32-1:0] c_vec_out;
 
