@@ -157,27 +157,54 @@ module npu_dma_axi #(
     logic [3:0]            ld_rows_total;
     logic [3:0]            ld_row_cnt;
 
-    // 3-beat (384-bit) read assembly buffer for unaligned up-to-32B rows
-    logic [383:0]          ld_rbuf;
-    logic [1:0]            ld_beat_cnt;
-    logic [1:0]            ld_beats_needed;   // 1..3
-    logic [3:0]            ld_byte_off;
-    logic [5:0]            ld_nbytes;         // 1..32
+    // 3-beat (384-bit = 48-byte) read assembly & line-reuse buffer (v0.2)
+    logic [383:0]            ld_rbuf;
+    logic [1:0]              ld_beat_cnt;
+    logic [1:0]              ld_beats_needed;   // 1..3
+    logic [5:0]              ld_byte_off;       // 0..47 byte offset inside ld_rbuf
+    logic [5:0]              ld_nbytes;         // 1..32
+    logic                    ld_buf_valid;
+    logic [AXI_ADDR_W-5:0]   ld_buf_base_beat;
+    logic [1:0]              ld_buf_beats;      // 1..3 valid beats cached in ld_rbuf
 
-    // Compute nbytes and nbeats for current row
-    logic [5:0] ld_nbytes_calc;
-    logic [5:0] ld_end_off;
-    logic [1:0] ld_nbeats_calc;
-    assign ld_nbytes_calc = ld_elem4 ? {ld_blk_cols, 2'b00} : {2'b00, ld_blk_cols};
-    assign ld_end_off     = {2'b00, ld_row_dram_addr[3:0]} + ld_nbytes_calc + 6'd15;
-    assign ld_nbeats_calc = ld_end_off[5:4]; // 1, 2, or 3
+    // Helper: choose fetch beats (1..3), prefetching up to 48B for dense strides without crossing 4KB page
+    function automatic logic [1:0] calc_ld_beats(
+        input logic [AXI_ADDR_W-1:0] addr,
+        input logic [5:0]            nbytes,
+        input logic [AXI_ADDR_W-1:0] stride,
+        input logic [3:0]            rows_after
+    );
+        logic [5:0] eo;
+        logic [1:0] rb;
+        logic [1:0] pb;
+        begin
+            eo = {2'b00, addr[3:0]} + nbytes + 6'd15;
+            rb = eo[5:4];
+            pb = rb;
+            if (stride != '0 && stride <= 32'd16 && rows_after != 4'd0) begin
+                if (rows_after >= 4'd2 && addr[11:4] <= 8'hFD)
+                    pb = 2'd3;
+                else if (addr[11:4] <= 8'hFE && rb < 2'd2)
+                    pb = 2'd2;
+            end
+            calc_ld_beats = pb;
+        end
+    endfunction
 
-    // Aligned extracted payload (256-bit max = 8 x int32)
+    // Aligned extracted payload (256-bit max = 8 x int32), 2-step shallow shift for 100 MHz
+    logic [383:0]          ld_beat_win;
     logic [383:0]          ld_shifted;
     logic [DIM*ELEM_W-1:0] ld_spad_payload;
     logic [DIM*ACC_W-1:0]  ld_acc_payload;
 
-    assign ld_shifted = ld_rbuf >> ({ld_byte_off, 3'b000});
+    always_comb begin
+        case (ld_byte_off[5:4])
+            2'd0:    ld_beat_win = ld_rbuf;
+            2'd1:    ld_beat_win = {128'd0, ld_rbuf[383:128]};
+            default: ld_beat_win = {256'd0, ld_rbuf[383:256]};
+        endcase
+    end
+    assign ld_shifted = ld_beat_win >> ({ld_byte_off[3:0], 3'b000});
 
     always_comb begin
         ld_spad_payload = '0;
@@ -259,8 +286,11 @@ module npu_dma_axi #(
             ld_rbuf           <= '0;
             ld_beat_cnt       <= 2'd0;
             ld_beats_needed   <= 2'd1;
-            ld_byte_off       <= 4'd0;
+            ld_byte_off       <= 6'd0;
             ld_nbytes         <= 6'd0;
+            ld_buf_valid      <= 1'b0;
+            ld_buf_base_beat  <= '0;
+            ld_buf_beats      <= 2'd0;
         end else begin
             ld_done <= 1'b0;
 
@@ -310,13 +340,12 @@ module npu_dma_axi #(
                                 ld_blk_cols       <= bcols;
                                 ld_rows_total     <= rows_in;
                                 ld_row_cnt        <= 4'd0;
-                                ld_byte_off       <= ld_rs1[3:0];
+                                ld_byte_off       <= {2'b00, ld_rs1[3:0]};
                                 nb0               = elem4_in ? {bcols, 2'b00} : {2'b00, bcols};
-                                eo0               = {2'b00, ld_rs1[3:0]} + nb0 + 6'd15;
                                 ld_nbytes         <= nb0;
-                                ld_beats_needed   <= eo0[5:4];
+                                ld_beats_needed   <= calc_ld_beats(ld_rs1[AXI_ADDR_W-1:0], nb0, ld_cfg_stride[lid], rows_in - 4'd1);
                                 ld_beat_cnt       <= 2'd0;
-                                ld_rbuf           <= '0;
+                                ld_buf_valid      <= 1'b0;
 
                                 if (ld_rs1 == 64'd0) begin
                                     ld_state <= (is_acc_in && ld_rs2[30]) ? LD_ACC_READ : LD_WRITE;
@@ -330,8 +359,11 @@ module npu_dma_axi #(
 
                 LD_AR: begin
                     if (m_axi_arvalid && m_axi_arready) begin
-                        ld_beat_cnt <= 2'd0;
-                        ld_state    <= LD_R;
+                        ld_beat_cnt      <= 2'd0;
+                        ld_buf_base_beat <= ld_row_dram_addr[AXI_ADDR_W-1:4];
+                        ld_buf_beats     <= ld_beats_needed;
+                        ld_buf_valid     <= 1'b0;
+                        ld_state         <= LD_R;
                     end
                 end
 
@@ -343,7 +375,8 @@ module npu_dma_axi #(
                             default: ld_rbuf[383:256] <= m_axi_rdata;
                         endcase
                         if (m_axi_rlast || ld_beat_cnt == ld_beats_needed - 2'd1) begin
-                            ld_state <= (ld_is_acc && ld_accum) ? LD_ACC_READ : LD_WRITE;
+                            ld_buf_valid <= 1'b1;
+                            ld_state     <= (ld_is_acc && ld_accum) ? LD_ACC_READ : LD_WRITE;
                         end else begin
                             ld_beat_cnt <= ld_beat_cnt + 2'd1;
                         end
@@ -363,32 +396,48 @@ module npu_dma_axi #(
                     // Advance to next row or next column-block
                     if (ld_row_cnt + 4'd1 < ld_rows_total) begin
                         logic [AXI_ADDR_W-1:0] next_dram;
-                        logic [5:0] next_eo;
-                        next_dram         = ld_row_dram_addr + ld_cur_stride;
-                        next_eo           = {2'b00, next_dram[3:0]} + ld_nbytes + 6'd15;
+                        logic [AXI_ADDR_W-5:0] beat_diff;
+                        logic [5:0]            off_in_buf;
+                        logic [6:0]            end_in_buf;
+                        logic [6:0]            buf_cap_b;
+                        logic                  buf_hit;
+
+                        next_dram  = ld_row_dram_addr + ld_cur_stride;
+                        beat_diff  = next_dram[AXI_ADDR_W-1:4] - ld_buf_base_beat;
+                        off_in_buf = {beat_diff[1:0], next_dram[3:0]};
+                        end_in_buf = {1'b0, off_in_buf} + {1'b0, ld_nbytes};
+                        buf_cap_b  = {1'b0, ld_buf_beats, 4'b0000};
+                        buf_hit    = ld_buf_valid && (beat_diff[AXI_ADDR_W-5:2] == '0) && (end_in_buf <= buf_cap_b);
+
                         ld_row_cnt        <= ld_row_cnt + 4'd1;
                         ld_row_dram_addr  <= next_dram;
                         ld_cur_local_addr <= ld_cur_local_addr + 13'd1;
-                        ld_byte_off       <= next_dram[3:0];
-                        ld_beats_needed   <= next_eo[5:4];
-                        ld_rbuf           <= '0;
-                        if (ld_zero_fill)
-                            ld_state <= (ld_is_acc && ld_accum) ? LD_ACC_READ : LD_WRITE;
-                        else
-                            ld_state <= LD_AR;
+
+                        if (ld_zero_fill) begin
+                            ld_byte_off <= {2'b00, next_dram[3:0]};
+                            ld_state    <= (ld_is_acc && ld_accum) ? LD_ACC_READ : LD_WRITE;
+                        end else if (buf_hit) begin
+                            // Hit in 48B ld_rbuf (covers stride=0 bias & dense contiguous rows!)
+                            ld_byte_off <= off_in_buf;
+                            ld_state    <= (ld_is_acc && ld_accum) ? LD_ACC_READ : LD_WRITE;
+                        end else begin
+                            ld_byte_off     <= {2'b00, next_dram[3:0]};
+                            ld_beats_needed <= calc_ld_beats(next_dram, ld_nbytes, ld_cur_stride, ld_rows_total - ld_row_cnt - 4'd2);
+                            ld_buf_valid    <= 1'b0;
+                            ld_state        <= LD_AR;
+                        end
                     end else if (ld_cols_rem > DIM[6:0]) begin
                         logic [6:0]            rem_next;
                         logic [3:0]            bcols_next;
                         logic [AXI_ADDR_W-1:0] blk_dram_next;
                         logic [12:0]           blk_loc_next;
-                        logic [5:0]            nb_next, eo_next;
+                        logic [5:0]            nb_next;
 
                         rem_next          = ld_cols_rem - DIM[6:0];
                         bcols_next        = (rem_next > DIM[6:0]) ? DIM[3:0] : rem_next[3:0];
                         blk_dram_next     = ld_blk_dram_base + (ld_elem4 ? (DIM * 4) : DIM);
                         blk_loc_next      = ld_blk_local_base + ld_cur_bstride;
                         nb_next           = ld_elem4 ? {bcols_next, 2'b00} : {2'b00, bcols_next};
-                        eo_next           = {2'b00, blk_dram_next[3:0]} + nb_next + 6'd15;
 
                         ld_cols_rem       <= rem_next;
                         ld_blk_cols       <= bcols_next;
@@ -397,17 +446,18 @@ module npu_dma_axi #(
                         ld_blk_local_base <= blk_loc_next;
                         ld_cur_local_addr <= blk_loc_next;
                         ld_row_cnt        <= 4'd0;
-                        ld_byte_off       <= blk_dram_next[3:0];
+                        ld_byte_off       <= {2'b00, blk_dram_next[3:0]};
                         ld_nbytes         <= nb_next;
-                        ld_beats_needed   <= eo_next[5:4];
-                        ld_rbuf           <= '0;
+                        ld_beats_needed   <= calc_ld_beats(blk_dram_next, nb_next, ld_cur_stride, ld_rows_total - 4'd1);
+                        ld_buf_valid      <= 1'b0;
                         if (ld_zero_fill)
                             ld_state <= (ld_is_acc && ld_accum) ? LD_ACC_READ : LD_WRITE;
                         else
                             ld_state <= LD_AR;
                     end else begin
-                        ld_done  <= 1'b1;
-                        ld_state <= LD_IDLE;
+                        ld_done      <= 1'b1;
+                        ld_buf_valid <= 1'b0;
+                        ld_state     <= LD_IDLE;
                     end
                     end
                 end
@@ -418,21 +468,27 @@ module npu_dma_axi #(
     end
 
     // =========================================================================
-    // PART 2: STORE DMA (Scratchpad / Accumulator [+ Requant] -> AW / W / B)
+    // PART 2: STORE DMA (v0.2 Decoupled SRAM+Requant Frontend / AXI Backend)
     // =========================================================================
-    typedef enum logic [3:0] {
-        ST_IDLE      = 4'd0,
-        ST_SRAM_RD   = 4'd1,
-        ST_SRAM_CAP  = 4'd2,
-        ST_REQ_FEED  = 4'd3,
-        ST_REQ_WAIT  = 4'd4,
-        ST_PACK      = 4'd5,
-        ST_AW        = 4'd6,
-        ST_W         = 4'd7,
-        ST_B         = 4'd8
-    } st_state_t;
+    typedef enum logic [2:0] {
+        FE_IDLE      = 3'd0,
+        FE_SRAM_RD   = 3'd1,
+        FE_SRAM_CAP  = 3'd2,
+        FE_REQ_FEED  = 3'd3,
+        FE_REQ_WAIT  = 3'd4,
+        FE_PUSH      = 3'd5
+    } fe_state_t;
 
-    st_state_t st_state;
+    typedef enum logic [1:0] {
+        BE_IDLE = 2'd0,
+        BE_AW   = 2'd1,
+        BE_W    = 2'd2,
+        BE_B    = 2'd3
+    } be_state_t;
+
+    fe_state_t fe_state;
+    be_state_t be_state;
+    logic      fe_mvout_done_q;
 
     // Store & Requant configuration registers
     logic [AXI_ADDR_W-1:0] st_cfg_stride;
@@ -476,7 +532,7 @@ module npu_dma_axi #(
         .out_vec        (req_out_vec)
     );
 
-    // Active mvout state
+    // Active mvout frontend state
     logic [AXI_ADDR_W-1:0] st_blk_dram_base;
     logic [AXI_ADDR_W-1:0] st_row_dram_addr;
     logic                  st_is_acc;
@@ -492,31 +548,42 @@ module npu_dma_axi #(
     logic [DIM*ELEM_W-1:0] st_i8_latched;
     logic                  st_req_half;
     logic                  st_req_out_half;
+    logic [5:0]            st_nbytes;
 
-    // 3-beat (384-bit) write staging buffer & 48-bit strobe mask
+    // 2-entry Row Staging FIFO between Frontend (SRAM+Requant) and Backend (AXI AW/W/B)
+    logic [AXI_ADDR_W-1:0] st_q_addr [0:1];
+    logic [255:0]          st_q_pay  [0:1];
+    logic [5:0]            st_q_nb   [0:1];
+    logic                  st_q_head, st_q_tail;
+    logic [1:0]            st_q_cnt;
+
+    // Backend 3-beat (384-bit) write staging buffer & 48-bit strobe mask
+    logic [AXI_ADDR_W-1:0] be_awaddr;
     logic [383:0]          st_wbuf;
     logic [47:0]           st_sbuf;
     logic [1:0]            st_beat_cnt;
     logic [1:0]            st_beats_needed;
-    logic [5:0]            st_nbytes;
 
-    assign st_ready     = (st_state == ST_IDLE);
-    assign spad_rd_en   = (st_state == ST_SRAM_RD) && !st_is_acc;
-    assign spad_rd_addr = st_cur_local_addr[SPAD_ADDR_W-1:0];
-    assign st_acc_rd_en   = (st_state == ST_SRAM_RD) && st_is_acc;
+    wire st_q_push = (fe_state == FE_PUSH) && (st_q_cnt < 2'd2);
+    wire st_q_pop  = (be_state == BE_IDLE) && (st_q_cnt != 2'd0);
+
+    assign st_ready       = (fe_state == FE_IDLE) && !fe_mvout_done_q && (st_q_cnt == 2'd0) && (be_state == BE_IDLE);
+    assign spad_rd_en     = (fe_state == FE_SRAM_RD) && !st_is_acc;
+    assign spad_rd_addr   = st_cur_local_addr[SPAD_ADDR_W-1:0];
+    assign st_acc_rd_en   = (fe_state == FE_SRAM_RD) && st_is_acc;
     assign st_acc_rd_addr = st_cur_local_addr[ACC_ADDR_W-1:0];
 
     // Feed 2 halves of 4 lanes into npu_requant
-    assign req_in_valid = (st_state == ST_REQ_FEED);
+    assign req_in_valid = (fe_state == FE_REQ_FEED);
     assign req_acc_in   = st_req_half ? st_acc_latched[255:128] : st_acc_latched[127:0];
 
     // AXI Write Channel assignments
     assign m_axi_awid    = '0;
-    assign m_axi_awaddr  = {st_row_dram_addr[AXI_ADDR_W-1:4], 4'b0000};
+    assign m_axi_awaddr  = {be_awaddr[AXI_ADDR_W-1:4], 4'b0000};
     assign m_axi_awlen   = {6'd0, (st_beats_needed - 2'd1)};
     assign m_axi_awsize  = 3'd4;  // 16 bytes/beat
     assign m_axi_awburst = 2'b01; // INCR
-    assign m_axi_awvalid = (st_state == ST_AW);
+    assign m_axi_awvalid = (be_state == BE_AW);
 
     always_comb begin
         case (st_beat_cnt)
@@ -535,8 +602,8 @@ module npu_dma_axi #(
         endcase
     end
     assign m_axi_wlast  = (st_beat_cnt == st_beats_needed - 2'd1);
-    assign m_axi_wvalid = (st_state == ST_W);
-    assign m_axi_bready = (st_state == ST_B);
+    assign m_axi_wvalid = (be_state == BE_W);
+    assign m_axi_bready = (be_state == BE_B);
 
     // Count exact enabled strobe bytes written on AXI W channel (combinational tree, no self-loop)
     wire [4:0] wstrb_popcount =
@@ -548,7 +615,9 @@ module npu_dma_axi #(
 
     always_ff @(posedge clk) begin
         if (!rst_n) begin
-            st_state          <= ST_IDLE;
+            fe_state          <= FE_IDLE;
+            be_state          <= BE_IDLE;
+            fe_mvout_done_q   <= 1'b0;
             st_done           <= 1'b0;
             st_cfg_stride     <= '0;
             st_cfg_act        <= 2'd0;
@@ -572,11 +641,15 @@ module npu_dma_axi #(
             st_i8_latched     <= '0;
             st_req_half       <= 1'b0;
             st_req_out_half   <= 1'b0;
+            st_nbytes         <= 6'd0;
+            st_q_head         <= 1'b0;
+            st_q_tail         <= 1'b0;
+            st_q_cnt          <= 2'd0;
+            be_awaddr         <= '0;
             st_wbuf           <= '0;
             st_sbuf           <= '0;
             st_beat_cnt       <= 2'd0;
             st_beats_needed   <= 2'd1;
-            st_nbytes         <= 6'd0;
         end else begin
             st_done <= 1'b0;
 
@@ -595,9 +668,16 @@ module npu_dma_axi #(
                 end
             end
 
-            case (st_state)
-                ST_IDLE: begin
-                    if (st_valid) begin
+            // Completion pulse once frontend finished and backend drained
+            if (fe_mvout_done_q && (st_q_cnt == 2'd0) && (be_state == BE_IDLE)) begin
+                st_done         <= 1'b1;
+                fe_mvout_done_q <= 1'b0;
+            end
+
+            // ---------------- Frontend FSM (SRAM read + Requant -> st_q) ----------------
+            case (fe_state)
+                FE_IDLE: begin
+                    if (st_valid && st_ready) begin
                         if (st_funct == FUNCT_CONFIG) begin
                             st_cfg_act    <= st_rs1[3:2];
                             st_cfg_stride <= st_rs2[AXI_ADDR_W-1:0];
@@ -637,7 +717,7 @@ module npu_dma_axi #(
                                 st_rows_total     <= rows_in;
                                 st_row_cnt        <= 4'd0;
                                 st_nbytes         <= full_in ? {bcols, 2'b00} : {2'b00, bcols};
-                                st_state          <= ST_SRAM_RD;
+                                fe_state          <= FE_SRAM_RD;
                             end
                         end else begin
                             st_done <= 1'b1;
@@ -645,84 +725,53 @@ module npu_dma_axi #(
                     end
                 end
 
-                ST_SRAM_RD: begin
-                    // Wait for SPAD/ACC read port grant; data arrives next cycle
+                FE_SRAM_RD: begin
                     if ((!st_is_acc && spad_rd_gnt) || (st_is_acc && st_acc_rd_gnt)) begin
-                        st_state <= ST_SRAM_CAP;
+                        fe_state <= FE_SRAM_CAP;
                     end
                 end
 
-                ST_SRAM_CAP: begin
+                FE_SRAM_CAP: begin
                     if (!st_is_acc) begin
                         st_i8_latched <= spad_rd_data;
-                        st_state      <= ST_PACK;
+                        fe_state      <= FE_PUSH;
                     end else if (st_full_acc) begin
                         st_acc_latched <= acc_rd_data;
-                        st_state       <= ST_PACK;
+                        fe_state       <= FE_PUSH;
                     end else begin
                         st_acc_latched  <= acc_rd_data;
                         st_req_half     <= 1'b0;
                         st_req_out_half <= 1'b0;
-                        st_state        <= ST_REQ_FEED;
+                        fe_state        <= FE_REQ_FEED;
                     end
                 end
 
-                ST_REQ_FEED: begin
+                FE_REQ_FEED: begin
                     if (!st_req_half) begin
                         st_req_half <= 1'b1;
                     end else begin
-                        st_state <= ST_REQ_WAIT;
+                        fe_state <= FE_REQ_WAIT;
                     end
                 end
 
-                ST_REQ_WAIT: begin
-                    // Wait for second half of 8 quantized bytes to complete
+                FE_REQ_WAIT: begin
                     if (req_out_valid && st_req_out_half) begin
-                        st_state <= ST_PACK;
+                        fe_state <= FE_PUSH;
                     end
                 end
 
-                ST_PACK: begin
-                    logic [383:0] raw_payload;
-                    logic [47:0]  raw_mask;
-                    logic [3:0]   off;
-                    logic [5:0]   eo;
+                FE_PUSH: begin
+                    if (st_q_push) begin
+                        st_q_addr[st_q_tail] <= st_row_dram_addr;
+                        st_q_pay[st_q_tail]  <= st_full_acc ? st_acc_latched : {192'd0, st_i8_latched};
+                        st_q_nb[st_q_tail]   <= st_nbytes;
+                        st_q_tail            <= ~st_q_tail;
 
-                    raw_payload = st_full_acc ? {128'd0, st_acc_latched} : {320'd0, st_i8_latched};
-                    raw_mask    = (48'd1 << st_nbytes) - 48'd1;
-                    off         = st_row_dram_addr[3:0];
-                    eo          = {2'b00, off} + st_nbytes + 6'd15;
-
-                    st_wbuf         <= raw_payload << ({off, 3'b000});
-                    st_sbuf         <= raw_mask << off;
-                    st_beats_needed <= eo[5:4];
-                    st_beat_cnt     <= 2'd0;
-                    st_state        <= ST_AW;
-                end
-
-                ST_AW: begin
-                    if (m_axi_awvalid && m_axi_awready) begin
-                        st_state <= ST_W;
-                    end
-                end
-
-                ST_W: begin
-                    if (m_axi_wvalid && m_axi_wready) begin
-                        if (m_axi_wlast) begin
-                            st_state <= ST_B;
-                        end else begin
-                            st_beat_cnt <= st_beat_cnt + 2'd1;
-                        end
-                    end
-                end
-
-                ST_B: begin
-                    if (m_axi_bvalid && m_axi_bready) begin
                         if (st_row_cnt + 4'd1 < st_rows_total) begin
                             st_row_cnt        <= st_row_cnt + 4'd1;
                             st_row_dram_addr  <= st_row_dram_addr + st_cfg_stride;
                             st_cur_local_addr <= st_cur_local_addr + 13'd1;
-                            st_state          <= ST_SRAM_RD;
+                            fe_state          <= FE_SRAM_RD;
                         end else if (st_cols_rem > DIM[6:0]) begin
                             logic [6:0]            rem_next;
                             logic [3:0]            bcols_next;
@@ -741,16 +790,67 @@ module npu_dma_axi #(
                             st_cur_local_addr <= blk_loc_next;
                             st_row_cnt        <= 4'd0;
                             st_nbytes         <= st_full_acc ? {bcols_next, 2'b00} : {2'b00, bcols_next};
-                            st_state          <= ST_SRAM_RD;
+                            fe_state          <= FE_SRAM_RD;
                         end else begin
-                            st_done  <= 1'b1;
-                            st_state <= ST_IDLE;
+                            fe_mvout_done_q <= 1'b1;
+                            fe_state        <= FE_IDLE;
                         end
                     end
                 end
 
-                default: st_state <= ST_IDLE;
+                default: fe_state <= FE_IDLE;
             endcase
+
+            // ---------------- Backend FSM (st_q -> Pack -> AW/W/B) ----------------
+            case (be_state)
+                BE_IDLE: begin
+                    if (st_q_pop) begin
+                        logic [383:0] raw_payload;
+                        logic [47:0]  raw_mask;
+                        logic [3:0]   off;
+                        logic [5:0]   eo;
+
+                        raw_payload = {128'd0, st_q_pay[st_q_head]};
+                        raw_mask    = (48'd1 << st_q_nb[st_q_head]) - 48'd1;
+                        off         = st_q_addr[st_q_head][3:0];
+                        eo          = {2'b00, off} + st_q_nb[st_q_head] + 6'd15;
+
+                        be_awaddr       <= st_q_addr[st_q_head];
+                        st_wbuf         <= raw_payload << ({off, 3'b000});
+                        st_sbuf         <= raw_mask << off;
+                        st_beats_needed <= eo[5:4];
+                        st_beat_cnt     <= 2'd0;
+                        st_q_head       <= ~st_q_head;
+                        be_state        <= BE_AW;
+                    end
+                end
+
+                BE_AW: begin
+                    if (m_axi_awvalid && m_axi_awready) begin
+                        be_state <= BE_W;
+                    end
+                end
+
+                BE_W: begin
+                    if (m_axi_wvalid && m_axi_wready) begin
+                        if (m_axi_wlast) begin
+                            be_state <= BE_B;
+                        end else begin
+                            st_beat_cnt <= st_beat_cnt + 2'd1;
+                        end
+                    end
+                end
+
+                BE_B: begin
+                    if (m_axi_bvalid && m_axi_bready) begin
+                        be_state <= BE_IDLE;
+                    end
+                end
+
+                default: be_state <= BE_IDLE;
+            endcase
+
+            st_q_cnt <= st_q_cnt + {1'b0, st_q_push} - {1'b0, st_q_pop};
         end
     end
 

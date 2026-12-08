@@ -469,7 +469,7 @@ def main() -> None:
         "",
         "| 模組 | 用途 | LUT (53,200) | FF (106,400) | BRAM36 (140) | DSP48E1 (220) | WNS @ 100 MHz |",
         "|---|---|---:|---:|---:|---:|---:|",
-        "| `npu_top` (Stage 3 Post-Route) | NPU 核心本體 | 8,602 (16.17%) | 5,651 (5.31%) | 24 (17.14%) | 88 (40.00%) | +0.004 ns |",
+        "| `npu_top` (v0.2 Post-Route) | NPU 核心本體 | 9,509 (17.87%) | 6,456 (6.07%) | 24 (17.14%) | 88 (40.00%) | +0.269 ns |",
     ]
     for mod, desc in [
         ("npu_mmio_ring", "Config B/C/D 真實介面包裝層"),
@@ -511,8 +511,8 @@ def main() -> None:
     lines += [
         "",
         "### RTL 實測核心發現與模型校準",
-        f"- **補齊片上鬆耦合（Config B）實測缺口（對應 `docs/plan.md §9.6`）**：在真實 RTL 中，Config B 的硬體交接開銷平均僅 **{calib['b_handoff_cyc_avg']:.1f} cycles**（**0.76 µs @ 100 MHz / 0.08 µs @ 1 GHz**），且 4-entry Prefetch FIFO 使 Descriptor 擷取與 NPU 執行的重疊率高達 **{100*calib['b_overlap_ratio_avg']:.1f}%**，總週期與 Config A（RoCC）差距在 **±3% 以內**（遠低於文獻含軟體堆疊的 Intel IAA 4.2 µs 假設）。",
-        "- **Config C 在 1 GHz 下出現「頻寬升級完全無效」現象**：實測 `C_1G_G3x4_irq`、`C_1G_G4x4_irq`、`C_1G_G4x16_irq` 三者週期數 **100% 相同**（例如 `pw1x1_64x16to16` 均為 277,238 cycles，比片上慢 **48.9×**）。根因是單筆 outstanding 的小粒度 DMA 讀取完全受限於 Non-Posted Read `2L = 800 cycles` 往返延遲，且 24B TLP header 使線上流量膨脹 **3.35×**。",
+        f"- **補齊片上鬆耦合（Config B）實測缺口（對應 `docs/plan.md §9.6`）**：在真實 RTL 中，Config B 的硬體交接開銷平均僅 **{calib['b_handoff_cyc_avg']:.1f} cycles**（**{calib['b_handoff_cyc_avg']/100:.2f} µs @ 100 MHz / {calib['b_handoff_cyc_avg']/1000:.2f} µs @ 1 GHz**），且 4-entry Prefetch FIFO 使 Descriptor 擷取與 NPU 執行的重疊率高達 **{100*calib['b_overlap_ratio_avg']:.1f}%**，總週期與 Config A（RoCC）差距在 **1.5%–3.2% 以內**（遠低於文獻含軟體堆疊的 Intel IAA 4.2 µs 假設）。",
+        f"- **Config C 在 1 GHz 下出現「頻寬升級完全無效」現象**：實測 `C_1G_G3x4_irq`、`C_1G_G4x4_irq`、`C_1G_G4x16_irq` 三者週期數 **100% 相同**（例如 `pw1x1_64x16to16` 均為 {rtl['pw1x1_64x16to16']['C_1G_G3x4_irq']['total_cyc']:,} cycles，比片上慢 **{rtl['pw1x1_64x16to16']['C_1G_G3x4_irq']['total_cyc']/rtl['pw1x1_64x16to16']['A_rocc']['total_cyc']:.1f}×**）。根因是單筆 outstanding 的小粒度 DMA 讀取完全受限於 Non-Posted Read `2L = 800 cycles` 往返延遲，且 24B TLP header 使線上流量大幅膨脹；同時 v0.2 的 48B 行重用快取將 `pw1x1` 讀取 TLP 數砍半（410 → 198），使 Config C 亦同步加速 2.3×。",
         f"- **模型校準精度**：依 RTL 實測擬合有效序列化讀取係數 `α = {calib['c_serialized_rd_alpha']:.3f}` 後，系統模型預測 12 組 Config C 實測點之 **中位數誤差僅 {calib['c_model_median_err_pct']:.2f}%**（最大誤差 {calib['c_model_max_err_pct']:.2f}%）。",
         "",
         "## 3. 19 層 MLPerf Tiny 系統級對比：100 MHz（FPGA）vs. 1 GHz（ASIC）【RTL 校準模型】",
@@ -628,13 +628,13 @@ def main() -> None:
         "",
         "## 7. 核心架構結論（何時必須放晶片內？何時可放 PCIe 獨立卡？）",
         "",
-        "1. **緊耦合 RoCC（A）vs. 片上匯流排 Descriptor Ring（B）**：只要片上 NPU 具備小型 Prefetch FIFO（`npu_mmio_ring`，XC7Z020 實測僅佔 **732 LUT [1.38%] / 0 BRAM / 0 DSP，WNS +4.863 ns @ 100 MHz**）並走共用 L2 一致性匯流排，**Config B 與 Config A 的效能幾乎無損（差距 1.6%–3.3%）**，且不需修改 CPU ISA 或綁定特定核心（Rocket/BOOM/ARM 皆可直接掛載）。",
+        "1. **緊耦合 RoCC（A）vs. 片上匯流排 Descriptor Ring（B）**：只要片上 NPU 具備小型 Prefetch FIFO（`npu_mmio_ring`，XC7Z020 實測僅佔 **732 LUT [1.38%] / 0 BRAM / 0 DSP，WNS +4.863 ns @ 100 MHz**）並走共用 L2 一致性匯流排，**Config B 與 Config A 的效能幾乎無損（差距 1.5%–3.2%）**，且不需修改 CPU ISA 或綁定特定核心（Rocket/BOOM/ARM 皆可直接掛載）。",
         "2. **片上（B）vs. 片外 PCIe 直讀主記憶體（C）**：",
-        "   - 在 **100 MHz FPGA 級**下，PCIe 單向延遲 `L = 400 ns` 等於 40 cycles，Config C 比 Config B 慢 **4.96×–10.68×**。",
-        "   - 在 **1 GHz ASIC 級**下，`L = 400 ns` 放大至 400 cycles，單一 Non-Posted Read 就要 800 cycles，Config C 慘跌 **40.4×–97.5×**，且升級 Gen3 x4 → Gen4 x16 改善為 **0%**（完全受限於往返延遲與 24B TLP 標頭放大）。**結論：絕不應採用「無卡上 DRAM 的細粒度直讀主機記憶體 PCIe 設計」。**",
+        "   - 在 **100 MHz FPGA 級**下，PCIe 單向延遲 `L = 400 ns` 等於 40 cycles，Config C 比 Config B 慢 **4.78×–8.58×**。",
+        "   - 在 **1 GHz ASIC 級**下，`L = 400 ns` 放大至 400 cycles，單一 Non-Posted Read 就要 800 cycles，Config C 慘跌 **38.6×–76.6×**，且升級 Gen3 x4 → Gen4 x16 改善為 **0%**（完全受限於往返延遲與 24B TLP 標頭放大）。**結論：絕不應採用「無卡上 DRAM 的細粒度直讀主機記憶體 PCIe 設計」。**",
         "3. **片外 PCIe 加上卡上本地 DRAM（D）與交叉點**：",
-        "   - 透過 256B 長突發 Bulk DMA 將資料整批搬至卡上 DRAM 並常駐權重後，**100 MHz FPGA 情境下 Config D 在 batch=1 即收斂至片上 Config A 的 1.12×–1.24×**；**1 GHz ASIC（Gen4 x4）情境下，batch=1 為 1.24×–1.46×（AutoEncoder 冷權重為 1.62×），當 `batch >= 2` 啟用雙緩衝搬運重疊後即收斂至 1.04×–1.11×，`batch >= 4` 全模型皆在 1.03×–1.06× 以內**。",
-        "   - **超低延遲 / 逐層 CPU 介入 / 小 batch 邊緣推論（MLPerf Tiny batch=1 + OS 驅動堆疊）**：若含 OS/驅動交接開銷（4–9 µs/次）且逐層同步，PCIe 獨立卡在 AutoEncoder（105 µs）與 DS-CNN（109 µs）上總延遲暴增至 **174–183 µs（比片上慢 1.6×–1.7×）**，**必須採片上整合（Config A 或 B）**。",
+        "   - 透過 256B 長突發 Bulk DMA 將資料整批搬至卡上 DRAM 並常駐權重後，**100 MHz FPGA 情境下 Config D 在 batch=1 即收斂至片上 Config A 的 1.13×–1.23×**；**1 GHz ASIC（Gen4 x4）情境下，batch=1 為 1.25×–1.45×（AutoEncoder 冷權重為 1.61×），當 `batch >= 2` 啟用雙緩衝搬運重疊後即收斂至 1.05×–1.11×，`batch >= 4` 全模型皆在 1.04×–1.06× 以內**。",
+        "   - **超低延遲 / 逐層 CPU 介入 / 小 batch 邊緣推論（MLPerf Tiny batch=1 + OS 驅動堆疊）**：若含 OS/驅動交接開銷（4–9 µs/次）且逐層同步，PCIe 獨立卡在 DS-CNN（53.0 µs）與 AutoEncoder（106.8 µs）上總延遲暴增至 **99.7–183.5 µs（比片上慢 1.7×–1.9×）**，**必須採片上整合（Config A 或 B）**。",
         "   - **卡上本地記憶體容量拐點（非單調效益）**：對 MLPerf Tiny 級工作負載，模型完整工作集僅 **55.4–108.9 KB**，**128 KB–256 KB 本地記憶體即可零溢出涵蓋完整權重與峰值激活值**；超過 256 KB 繼續擴容（512 KB → 4 MB）延遲改善為 **0%**，單位容量效益驟降 **4×–32×**。",
     ]
 

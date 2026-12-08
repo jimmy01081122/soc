@@ -60,16 +60,19 @@ module npu_exec_ctrl #(
     localparam logic [6:0] FUNCT_COMP_PRE    = 7'h04;
     localparam logic [6:0] FUNCT_COMP_ACC    = 7'h05;
     localparam logic [6:0] FUNCT_PRELOAD     = 7'h06;
-    localparam logic [6:0] FUNCT_EXT_CFG_DW  = 7'h21;
-    localparam logic [6:0] FUNCT_EXT_EXEC_DW = 7'h22;
+    localparam logic [6:0] FUNCT_EXT_CFG_DW    = 7'h21;
+    localparam logic [6:0] FUNCT_EXT_EXEC_DW   = 7'h22;
+    localparam logic [6:0] FUNCT_EXT_STREAM_WS = 7'h23;
 
     typedef enum logic [2:0] {
-        ST_IDLE       = 3'd0,
-        ST_PRELOAD    = 3'd1,
-        ST_SWAP       = 3'd2,
-        ST_COMP_FEED  = 3'd3,
-        ST_COMP_DRAIN = 3'd4,
-        ST_DW_WAIT    = 3'd5
+        ST_IDLE        = 3'd0,
+        ST_PRELOAD     = 3'd1,
+        ST_SWAP        = 3'd2,
+        ST_COMP_FEED   = 3'd3,
+        ST_COMP_DRAIN  = 3'd4,
+        ST_DW_WAIT     = 3'd5,
+        ST_STREAM_PRE  = 3'd6,
+        ST_STREAM_FEED = 3'd7
     } state_t;
 
     state_t state;
@@ -110,6 +113,17 @@ module npu_exec_ctrl #(
     logic [3:0]             rd_row_d1;
     logic                   pre_valid_d1;
     logic [3:0]             pre_row_d1;
+
+    // v0.2 Zero-bubble 2D WS streaming registers (0 DSPs)
+    logic                   stream_mode_q;
+    logic [SPAD_ADDR_W-1:0] st_a_row_base;
+    logic [SPAD_ADDR_W-1:0] st_a_stride_q;
+    logic [8:0]             st_out_rows_q;
+    logic [8:0]             st_out_cols_q;
+    logic [9:0]             st_total_pix_q;
+    logic [8:0]             st_orow_cnt;
+    logic [8:0]             st_ocol_cnt;
+    logic [9:0]             st_wr_cnt;
 
     // -------------------------------------------------------------------------
     // Helper: garbage check on 32-bit LocalAddr
@@ -242,18 +256,22 @@ module npu_exec_ctrl #(
         if (state == ST_DW_WAIT) begin
             spad_rd_en   = dw_spad_rd_en;
             spad_rd_addr = dw_spad_rd_addr;
-        end else if (state == ST_PRELOAD && feed_cnt < DIM[3:0]) begin
+        end else if ((state == ST_PRELOAD || state == ST_STREAM_PRE) && feed_cnt < DIM[3:0]) begin
             spad_rd_en   = (pre_rev_row < b_rows_q);
             spad_rd_addr = b_addr_q + {{(SPAD_ADDR_W-4){1'b0}}, pre_rev_row};
         end else if (state == ST_COMP_FEED && feed_cnt < out_rows_q) begin
             spad_rd_en   = !a_is_garb_q && (feed_cnt < a_rows_q);
             spad_rd_addr = a_addr_q + {{(SPAD_ADDR_W-4){1'b0}}, feed_cnt};
+        end else if (state == ST_STREAM_FEED) begin
+            spad_rd_en   = 1'b1;
+            spad_rd_addr = st_a_row_base + {{(SPAD_ADDR_W-9){1'b0}}, st_ocol_cnt};
         end
     end
 
-    // Accumulator read: D operand during ST_COMP_FEED, or RMW pre-read during drain / DW
-    // Note: latency of systolic array is 15 cycles > max out_rows (8), so D read and
-    // C accumulate pre-read NEVER overlap in time!
+    // Accumulator read: D operand during ST_COMP_FEED, or RMW pre-read during drain / stream / DW
+    wire [ACC_ADDR_W-1:0] cur_wr_off = stream_mode_q ? st_wr_cnt[ACC_ADDR_W-1:0] : {{(ACC_ADDR_W-4){1'b0}}, wr_cnt};
+    wire [ACC_ADDR_W-1:0] nxt_wr_off = cur_wr_off + {{(ACC_ADDR_W-1){1'b0}}, 1'b1};
+
     always_comb begin
         acc_rd_en   = 1'b0;
         acc_rd_addr = '0;
@@ -265,7 +283,7 @@ module npu_exec_ctrl #(
             acc_rd_addr = d_addr_q + {{(ACC_ADDR_W-4){1'b0}}, feed_cnt};
         end else if (sys_out_valid_pre1 && !c_is_garb_q && c_accum_q) begin
             acc_rd_en   = 1'b1;
-            acc_rd_addr = c_addr_q + {{(ACC_ADDR_W-4){1'b0}}, (sys_out_valid ? (wr_cnt + 4'd1) : wr_cnt)};
+            acc_rd_addr = c_addr_q + (sys_out_valid ? nxt_wr_off : cur_wr_off);
         end
     end
 
@@ -300,13 +318,14 @@ module npu_exec_ctrl #(
         end else if (sys_out_valid && !c_is_garb_q) begin
             acc_wr_en   = 1'b1;
             acc_wr_be   = c_col_be;
-            acc_wr_addr = c_addr_q + {{(ACC_ADDR_W-4){1'b0}}, wr_cnt};
+            acc_wr_addr = c_addr_q + cur_wr_off;
             acc_wr_data = sys_sum_vec;
         end
     end
 
     assign cmd_ready  = (state == ST_IDLE);
-    assign sys_active = (state == ST_PRELOAD || state == ST_SWAP || state == ST_COMP_FEED || state == ST_COMP_DRAIN);
+    assign sys_active = (state == ST_PRELOAD || state == ST_STREAM_PRE || state == ST_SWAP
+                      || state == ST_COMP_FEED || state == ST_STREAM_FEED || state == ST_COMP_DRAIN);
     assign dw_active  = (state == ST_DW_WAIT);
 
     // -------------------------------------------------------------------------
@@ -355,6 +374,15 @@ module npu_exec_ctrl #(
             dw_accum_q          <= 1'b0;
             dw_out_rows_q       <= 8'd0;
             dw_out_cols_q       <= 8'd0;
+            stream_mode_q       <= 1'b0;
+            st_a_row_base       <= '0;
+            st_a_stride_q       <= '0;
+            st_out_rows_q       <= 9'd0;
+            st_out_cols_q       <= 9'd0;
+            st_total_pix_q      <= 10'd0;
+            st_orow_cnt         <= 9'd0;
+            st_ocol_cnt         <= 9'd0;
+            st_wr_cnt           <= 10'd0;
         end else begin
             cmd_done            <= 1'b0;
             cfg_ex_acc_scale_we <= 1'b0;
@@ -408,13 +436,51 @@ module npu_exec_ctrl #(
                                 d_cols_q    <= (cmd_rs2[47:32] > DIM[15:0]) ? DIM[3:0] : cmd_rs2[35:32];
                                 d_rows_q    <= (cmd_rs2[63:48] > DIM[15:0]) ? DIM[3:0] : cmd_rs2[51:48];
 
-                                out_rows_q  <= (c_rows_q != 4'd0) ? c_rows_q : a_r_clamped;
-                                feed_cnt    <= 4'd0;
-                                wr_cnt      <= 4'd0;
+                                out_rows_q    <= (c_rows_q != 4'd0) ? c_rows_q : a_r_clamped;
+                                stream_mode_q <= 1'b0;
+                                feed_cnt      <= 4'd0;
+                                wr_cnt        <= 4'd0;
                                 if (cmd_funct == FUNCT_COMP_PRE)
                                     state <= ST_SWAP;
                                 else
                                     state <= ST_COMP_FEED;
+                            end
+
+                            FUNCT_EXT_STREAM_WS: begin
+                                if (cmd_rs2[24:16] == 9'd0 || cmd_rs2[33:25] == 9'd0 || cmd_rs2[43:34] == 10'd0) begin
+                                    cmd_done <= 1'b1;
+                                end else begin
+                                    stream_mode_q  <= 1'b1;
+                                    st_a_row_base  <= cmd_rs1[SPAD_ADDR_W-1:0];
+                                    st_a_stride_q  <= cmd_rs1[13 +: SPAD_ADDR_W];
+                                    a_is_garb_q    <= 1'b0;
+                                    a_rows_q       <= DIM[3:0];
+                                    a_cols_q       <= (cmd_rs1[29:26] > DIM[3:0]) ? DIM[3:0] : cmd_rs1[29:26];
+                                    d_is_garb_q    <= 1'b1;
+                                    d_is_acc_q     <= 1'b0;
+
+                                    b_addr_q       <= cmd_rs1[32 +: SPAD_ADDR_W];
+                                    b_rows_q       <= (cmd_rs1[48:45] > DIM[3:0]) ? DIM[3:0] : cmd_rs1[48:45];
+                                    b_cols_q       <= (cmd_rs1[52:49] > DIM[3:0]) ? DIM[3:0] : cmd_rs1[52:49];
+
+                                    c_addr_q       <= cmd_rs2[ACC_ADDR_W-1:0];
+                                    c_is_garb_q    <= 1'b0;
+                                    c_accum_q      <= cmd_rs2[10];
+                                    c_cols_q       <= (cmd_rs2[15:12] > DIM[3:0]) ? DIM[3:0] : cmd_rs2[15:12];
+
+                                    st_out_rows_q  <= cmd_rs2[24:16];
+                                    st_out_cols_q  <= cmd_rs2[33:25];
+                                    st_total_pix_q <= cmd_rs2[43:34];
+                                    st_orow_cnt    <= 9'd0;
+                                    st_ocol_cnt    <= 9'd0;
+                                    st_wr_cnt      <= 10'd0;
+                                    feed_cnt       <= 4'd0;
+
+                                    if (cmd_rs1[53])
+                                        state <= ST_STREAM_FEED;
+                                    else
+                                        state <= ST_STREAM_PRE;
+                                end
                             end
 
                             FUNCT_EXT_CFG_DW: begin
@@ -459,9 +525,19 @@ module npu_exec_ctrl #(
                     end
                 end
 
+                ST_STREAM_PRE: begin
+                    if (feed_cnt < DIM[3:0]) begin
+                        pre_valid_d1 <= 1'b1;
+                        pre_row_d1   <= pre_rev_row;
+                        feed_cnt     <= feed_cnt + 4'd1;
+                    end else if (!pre_valid_d1) begin
+                        state <= ST_SWAP;
+                    end
+                end
+
                 ST_SWAP: begin
                     // 1-cycle swap_en pulse commits w_preload -> w_active
-                    state <= ST_COMP_FEED;
+                    state <= stream_mode_q ? ST_STREAM_FEED : ST_COMP_FEED;
                 end
 
                 ST_COMP_FEED: begin
@@ -477,13 +553,41 @@ module npu_exec_ctrl #(
                     end
                 end
 
+                ST_STREAM_FEED: begin
+                    rd_valid_d1 <= 1'b1;
+                    rd_row_d1   <= 4'd0;
+                    if (st_ocol_cnt == st_out_cols_q - 9'd1) begin
+                        st_ocol_cnt <= 9'd0;
+                        if (st_orow_cnt == st_out_rows_q - 9'd1) begin
+                            state <= ST_COMP_DRAIN;
+                        end else begin
+                            st_orow_cnt   <= st_orow_cnt + 9'd1;
+                            st_a_row_base <= st_a_row_base + st_a_stride_q;
+                        end
+                    end else begin
+                        st_ocol_cnt <= st_ocol_cnt + 9'd1;
+                    end
+                    if (sys_out_valid) begin
+                        st_wr_cnt <= st_wr_cnt + 10'd1;
+                    end
+                end
+
                 ST_COMP_DRAIN: begin
                     if (sys_out_valid) begin
-                        if (wr_cnt == out_rows_q - 4'd1) begin
-                            cmd_done <= 1'b1;
-                            state    <= ST_IDLE;
+                        if (stream_mode_q) begin
+                            if (st_wr_cnt == st_total_pix_q - 10'd1) begin
+                                cmd_done      <= 1'b1;
+                                stream_mode_q <= 1'b0;
+                                state         <= ST_IDLE;
+                            end
+                            st_wr_cnt <= st_wr_cnt + 10'd1;
+                        end else begin
+                            if (wr_cnt == out_rows_q - 4'd1) begin
+                                cmd_done <= 1'b1;
+                                state    <= ST_IDLE;
+                            end
+                            wr_cnt <= wr_cnt + 4'd1;
                         end
-                        wr_cnt <= wr_cnt + 4'd1;
                     end
                 end
 

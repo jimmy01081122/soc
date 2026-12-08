@@ -1,0 +1,43 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+---------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2025.2 (win64) Build 6299465 Fri Nov 14 19:35:11 GMT 2025
+| Date         : Tue Dec  8 17:36:30 2026
+| Host         : owner running 64-bit major release  (build 9200)
+| Command      : report_utilization -hierarchical -file npu_top_8x8_10ns_route_utilization_hier.rpt
+| Design       : npu_top
+| Device       : xc7z020clg400-1
+| Speed File   : -1
+| Design State : Routed
+---------------------------------------------------------------------------------------------------------------------------------------------
+
+Utilization Design Information
+
+Table of Contents
+-----------------
+1. Utilization by Hierarchy
+
+1. Utilization by Hierarchy
+---------------------------
+
++---------------------------+--------------------------------+------------+------------+---------+------+------+--------+--------+------------+
+|          Instance         |             Module             | Total LUTs | Logic LUTs | LUTRAMs | SRLs |  FFs | RAMB36 | RAMB18 | DSP Blocks |
++---------------------------+--------------------------------+------------+------------+---------+------+------+--------+--------+------------+
+| npu_top                   |                          (top) |       9509 |       8817 |     486 |  206 | 6456 |     24 |      0 |         88 |
+|   (npu_top)               |                          (top) |        139 |        139 |       0 |    0 |  544 |      0 |      0 |          0 |
+|   u_dma                   |                    npu_dma_axi |       4970 |       4771 |     198 |    1 | 2770 |      0 |      0 |         16 |
+|     (u_dma)               |                    npu_dma_axi |       2880 |       2682 |     198 |    0 | 1765 |      0 |      0 |          0 |
+|     u_requant             |                    npu_requant |       2106 |       2105 |       0 |    1 | 1005 |      0 |      0 |         16 |
+|   u_exec                  |                  npu_exec_ctrl |       1230 |        981 |      44 |  205 | 1993 |      0 |      0 |         72 |
+|     (u_exec)              |                  npu_exec_ctrl |        161 |        161 |       0 |    0 |  333 |      0 |      0 |          0 |
+|     u_dw                  |                  npu_dw_engine |        556 |        512 |      44 |    0 |  212 |      0 |      0 |          8 |
+|     u_systolic            |             npu_systolic_array |        515 |        310 |       0 |  205 | 1448 |      0 |      0 |         64 |
+|       (u_systolic)        |             npu_systolic_array |        420 |        215 |       0 |  205 | 1032 |      0 |      0 |          0 |
+|   u_mem                   |                 npu_mem_subsys |       1187 |       1187 |       0 |    0 |   15 |     24 |      0 |          0 |
+|     (u_mem)               |                 npu_mem_subsys |        198 |        198 |       0 |    0 |   15 |      0 |      0 |          0 |
+|     gen_acc_bank[0].u_acc |   npu_sram_sdp__parameterized0 |        472 |        472 |       0 |    0 |    0 |      4 |      0 |          0 |
+|     gen_acc_bank[1].u_acc | npu_sram_sdp__parameterized0_0 |        704 |        704 |       0 |    0 |    0 |      4 |      0 |          0 |
+|   u_rob                   |                        npu_rob |       1987 |       1743 |     244 |    0 | 1134 |      0 |      0 |          0 |
++---------------------------+--------------------------------+------------+------------+---------+------+------+--------+--------+------------+
+* Note: The sum of lower-level cells may be larger than their parent cells total, due to cross-hierarchy LUT combining
+
+

@@ -11,7 +11,7 @@
 module npu_rob #(
     parameter int LD_DEPTH = 8,
     parameter int EX_DEPTH = 8,
-    parameter int ST_DEPTH = 4
+    parameter int ST_DEPTH = 8
 ) (
     input  logic        clk,
     input  logic        rst_n,
@@ -66,16 +66,16 @@ module npu_rob #(
     localparam logic [6:0] FUNCT_FLUSH       = 7'h07;
     localparam logic [6:0] FUNCT_MVIN3       = 7'h0E;
     localparam logic [6:0] FUNCT_EXT_REQUANT = 7'h20;
-    localparam logic [6:0] FUNCT_EXT_CFG_DW  = 7'h21;
-    localparam logic [6:0] FUNCT_EXT_EXEC_DW = 7'h22;
+    localparam logic [6:0] FUNCT_EXT_CFG_DW    = 7'h21;
+    localparam logic [6:0] FUNCT_EXT_EXEC_DW   = 7'h22;
+    localparam logic [6:0] FUNCT_EXT_STREAM_WS = 7'h23;
 
     localparam int LD_PTR_W = $clog2(LD_DEPTH);
     localparam int EX_PTR_W = $clog2(EX_DEPTH);
     localparam int ST_PTR_W = $clog2(ST_DEPTH);
-    // 20-bit wrap-safe sequence ID (signed window = 524,288 ops >> max single-op duration),
-    // preventing false age inversion when fast non-conflicting mvin streams advance seq_alloc
-    // while a slow DRAM mvout or DW tile is in flight.
-    localparam int SEQ_W    = 20;
+    // 14-bit wrap-safe sequence ID (signed window = 8,192 ops >> max single-op duration),
+    // preventing false age inversion while keeping carry chains short for 100 MHz closure.
+    localparam int SEQ_W    = 14;
 
     // -------------------------------------------------------------------------
     // Helper: 32-bit LocalAddr -> 6-bit bank mask (0 DSPs)
@@ -166,6 +166,14 @@ module npu_rob #(
     logic [5:0]       st_act_rd, st_act_wr;
     logic [SEQ_W-1:0] st_act_seq;
 
+    // Registered 1-entry issue output stages (decouples ROB hazard tree from DMA/Exec timing)
+    logic        ld_out_v, ex_out_v, st_out_v;
+    logic [6:0]  ld_out_funct, ex_out_funct, st_out_funct;
+    logic [63:0] ld_out_rs1, ld_out_rs2;
+    logic [63:0] ex_out_rs1, ex_out_rs2;
+    logic [63:0] st_out_rs1;
+    (* dont_touch = "true" *) logic [63:0] st_out_rs2;
+
     logic [SEQ_W-1:0] seq_alloc;
     logic [5:0]  last_preload_c_mask_q;
 
@@ -236,6 +244,15 @@ module npu_rob #(
                 in_rd_mask = 6'b001111 | laddr_to_mask(in_rs2[31:0], 13'd256);
                 in_wr_mask = laddr_to_mask(in_rs2[31:0], 13'd256);
             end
+            FUNCT_EXT_STREAM_WS: begin
+                // Reads SPAD Banks 0-1 (input strip) + selected weight bank (2 or 3) + target ACC bank
+                logic [5:0] acc_m, wt_m;
+                is_ex_cmd  = 1'b1;
+                acc_m      = in_rs2[9] ? 6'b100000 : 6'b010000;
+                wt_m       = in_rs1[53] ? 6'b000000 : (6'b000001 << in_rs1[44:43]);
+                in_rd_mask = 6'b000011 | wt_m | (in_rs2[10] ? acc_m : 6'b000000);
+                in_wr_mask = acc_m;
+            end
             FUNCT_FLUSH: begin
                 is_flush_cmd = 1'b1;
             end
@@ -246,7 +263,8 @@ module npu_rob #(
     end
 
     wire all_empty = (ld_cnt == '0) && (ex_cnt == '0) && (st_cnt == '0)
-                   && !ld_act_v && !ex_act_v && !st_act_v;
+                   && !ld_act_v && !ex_act_v && !st_act_v
+                   && !ld_out_v && !ex_out_v && !st_out_v;
 
     assign busy    = !all_empty;
     assign ld_busy = ld_act_v;
@@ -327,21 +345,21 @@ module npu_rob #(
         || (ex_act_v && d_ex_act_st[SEQ_W-1] && |((st_h_rd & ex_act_wr) | (st_h_wr & (ex_act_rd | ex_act_wr))))
         || (|st_blk_ld_q) || (|st_blk_ex_q);
 
-    // Outputs
-    assign ld_valid = (ld_cnt != '0) && !ld_blocked;
-    assign ld_funct = ld_q_funct[ld_head];
-    assign ld_rs1   = ld_q_rs1[ld_head];
-    assign ld_rs2   = ld_q_rs2[ld_head];
+    // Registered outputs (break ROB-to-DMA/Exec combinational path)
+    assign ld_valid = ld_out_v;
+    assign ld_funct = ld_out_funct;
+    assign ld_rs1   = ld_out_rs1;
+    assign ld_rs2   = ld_out_rs2;
 
-    assign ex_valid = (ex_cnt != '0) && !ex_blocked;
-    assign ex_funct = ex_q_funct[ex_head];
-    assign ex_rs1   = ex_q_rs1[ex_head];
-    assign ex_rs2   = ex_q_rs2[ex_head];
+    assign ex_valid = ex_out_v;
+    assign ex_funct = ex_out_funct;
+    assign ex_rs1   = ex_out_rs1;
+    assign ex_rs2   = ex_out_rs2;
 
-    assign st_valid = (st_cnt != '0) && !st_blocked;
-    assign st_funct = st_q_funct[st_head];
-    assign st_rs1   = st_q_rs1[st_head];
-    assign st_rs2   = st_q_rs2[st_head];
+    assign st_valid = st_out_v;
+    assign st_funct = st_out_funct;
+    assign st_rs1   = st_out_rs1;
+    assign st_rs2   = st_out_rs2;
 
     assign rob_stall = in_valid && !in_ready;
 
@@ -349,9 +367,9 @@ module npu_rob #(
     wire ex_enq = in_valid && in_ready && is_ex_cmd;
     wire st_enq = in_valid && in_ready && is_st_cmd;
 
-    wire ld_deq = ld_valid && ld_ready;
-    wire ex_deq = ex_valid && ex_ready;
-    wire st_deq = st_valid && st_ready;
+    wire ld_deq = (ld_cnt != '0) && !ld_blocked && !ld_out_v;
+    wire ex_deq = (ex_cnt != '0) && !ex_blocked && !ex_out_v;
+    wire st_deq = (st_cnt != '0) && !st_blocked && !st_out_v;
 
     // -------------------------------------------------------------------------
     // Sequential updates
@@ -362,6 +380,11 @@ module npu_rob #(
             ex_head <= '0; ex_tail <= '0; ex_cnt <= '0;
             st_head <= '0; st_tail <= '0; st_cnt <= '0;
             ld_act_v <= 1'b0; ex_act_v <= 1'b0; st_act_v <= 1'b0;
+            ld_out_v <= 1'b0; ex_out_v <= 1'b0; st_out_v <= 1'b0;
+            ld_out_funct <= '0; ex_out_funct <= '0; st_out_funct <= '0;
+            ld_out_rs1 <= '0; ld_out_rs2 <= '0;
+            ex_out_rs1 <= '0; ex_out_rs2 <= '0;
+            st_out_rs1 <= '0; st_out_rs2 <= '0;
             ld_act_rd <= '0; ld_act_wr <= '0; ld_act_seq <= '0;
             ex_act_rd <= '0; ex_act_wr <= '0; ex_act_seq <= '0;
             st_act_rd <= '0; st_act_wr <= '0; st_act_seq <= '0;
@@ -392,12 +415,21 @@ module npu_rob #(
             if (ld_deq) begin
                 ld_q_v[ld_head] <= 1'b0;
                 ld_head         <= ld_head + 1'b1;
+                ld_out_v        <= 1'b1;
+                ld_out_funct    <= ld_q_funct[ld_head];
+                ld_out_rs1      <= ld_q_rs1[ld_head];
+                ld_out_rs2      <= ld_q_rs2[ld_head];
                 ld_act_v        <= 1'b1;
                 ld_act_rd       <= ld_q_rd[ld_head];
                 ld_act_wr       <= ld_q_wr[ld_head];
                 ld_act_seq      <= ld_q_seq[ld_head];
-            end else if (ld_done) begin
-                ld_act_v <= 1'b0;
+            end else begin
+                if (ld_out_v && ld_ready) begin
+                    ld_out_v <= 1'b0;
+                end
+                if (ld_done) begin
+                    ld_act_v <= 1'b0;
+                end
             end
             ld_cnt <= ld_cnt + {{LD_PTR_W{1'b0}}, ld_enq} - {{LD_PTR_W{1'b0}}, ld_deq};
 
@@ -415,12 +447,21 @@ module npu_rob #(
             if (ex_deq) begin
                 ex_q_v[ex_head] <= 1'b0;
                 ex_head         <= ex_head + 1'b1;
+                ex_out_v        <= 1'b1;
+                ex_out_funct    <= ex_q_funct[ex_head];
+                ex_out_rs1      <= ex_q_rs1[ex_head];
+                ex_out_rs2      <= ex_q_rs2[ex_head];
                 ex_act_v        <= 1'b1;
                 ex_act_rd       <= ex_q_rd[ex_head];
                 ex_act_wr       <= ex_q_wr[ex_head];
                 ex_act_seq      <= ex_q_seq[ex_head];
-            end else if (ex_done) begin
-                ex_act_v <= 1'b0;
+            end else begin
+                if (ex_out_v && ex_ready) begin
+                    ex_out_v <= 1'b0;
+                end
+                if (ex_done) begin
+                    ex_act_v <= 1'b0;
+                end
             end
             ex_cnt <= ex_cnt + {{EX_PTR_W{1'b0}}, ex_enq} - {{EX_PTR_W{1'b0}}, ex_deq};
 
@@ -438,12 +479,21 @@ module npu_rob #(
             if (st_deq) begin
                 st_q_v[st_head] <= 1'b0;
                 st_head         <= st_head + 1'b1;
+                st_out_v        <= 1'b1;
+                st_out_funct    <= st_q_funct[st_head];
+                st_out_rs1      <= st_q_rs1[st_head];
+                st_out_rs2      <= st_q_rs2[st_head];
                 st_act_v        <= 1'b1;
                 st_act_rd       <= st_q_rd[st_head];
                 st_act_wr       <= st_q_wr[st_head];
                 st_act_seq      <= st_q_seq[st_head];
-            end else if (st_done) begin
-                st_act_v <= 1'b0;
+            end else begin
+                if (st_out_v && st_ready) begin
+                    st_out_v <= 1'b0;
+                end
+                if (st_done) begin
+                    st_act_v <= 1'b0;
+                end
             end
             st_cnt <= st_cnt + {{ST_PTR_W{1'b0}}, st_enq} - {{ST_PTR_W{1'b0}}, st_deq};
         end

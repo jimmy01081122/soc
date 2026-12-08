@@ -124,7 +124,7 @@ module npu_top #(
     npu_rob #(
         .LD_DEPTH (8),
         .EX_DEPTH (8),
-        .ST_DEPTH (4)
+        .ST_DEPTH (8)
     ) u_rob (
         .clk       (clk),
         .rst_n     (rst_n),

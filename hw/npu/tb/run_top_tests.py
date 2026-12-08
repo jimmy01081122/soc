@@ -282,7 +282,7 @@ module tb_npu_top;
             end
             if (!cmd_ready) begin
                 $display("FAIL {name}: TIMEOUT in issue_cmd f=0x%02x busy=%b ld_st=%0d st_st=%0d ex_st=%0d ld_cnt=%0d ex_cnt=%0d st_cnt=%0d act=%b%b%b blk=%b%b%b",
-                         f, busy, dut.u_dma.ld_state, dut.u_dma.st_state, dut.u_exec.state,
+                         f, busy, dut.u_dma.ld_state, dut.u_dma.fe_state, dut.u_exec.state,
                          dut.u_rob.ld_cnt, dut.u_rob.ex_cnt, dut.u_rob.st_cnt,
                          dut.u_rob.ld_act_v, dut.u_rob.ex_act_v, dut.u_rob.st_act_v,
                          dut.u_rob.ld_blocked, dut.u_rob.ex_blocked, dut.u_rob.st_blocked);
@@ -327,7 +327,7 @@ module tb_npu_top;
         end
         if (busy) begin
             $display("FAIL {name}: TIMEOUT while busy! ld_st=%0d st_st=%0d ex_st=%0d ld_cnt=%0d ex_cnt=%0d st_cnt=%0d act=%b%b%b blk=%b%b%b",
-                     dut.u_dma.ld_state, dut.u_dma.st_state, dut.u_exec.state,
+                     dut.u_dma.ld_state, dut.u_dma.fe_state, dut.u_exec.state,
                      dut.u_rob.ld_cnt, dut.u_rob.ex_cnt, dut.u_rob.st_cnt,
                      dut.u_rob.ld_act_v, dut.u_rob.ex_act_v, dut.u_rob.st_act_v,
                      dut.u_rob.ld_blocked, dut.u_rob.ex_blocked, dut.u_rob.st_blocked);
@@ -539,10 +539,88 @@ def test_dwconv_end_to_end() -> None:
         print(run_top_sim(f"dwconv_3x3_s{stride}_e2e", init_dram, prog, [(addr_out, out_pix * dim, exp)], read_counters=True))
 
 
+def test_ext_stream_ws_v02() -> None:
+    """v0.2 zero-bubble 2D WS streaming + stride=0 bias reuse + 48B line-cache + pipelined store."""
+    rng = random.Random(2026)
+    dim = 8
+    out_r, out_c, in_ch, out_ch = 6, 8, 8, 16
+    in_r, in_c = out_r + 2, out_c + 2  # pre-padded 8x10x8 input
+    inp = [rng.randint(-12, 12) for _ in range(in_r * in_c * in_ch)]
+    wt = [rng.randint(-8, 8) for _ in range(3 * 3 * in_ch * out_ch)]
+    bias = [rng.randint(-80, 80) for _ in range(out_ch)]
+
+    addr_in = DRAM_BASE + 0x0100
+    addr_wt = DRAM_BASE + 0x2000
+    addr_b = DRAM_BASE + 0x3000
+    addr_out = DRAM_BASE + 0x4000
+
+    gm = NpuGoldenModel(dim=dim, dram_base=DRAM_BASE, dram_size=65536)
+    gm.write_dram_i8(addr_in, inp)
+    gm.write_dram_i8(addr_wt, wt)
+    gm.write_dram_i32(addr_b, bias)
+    init_dram = bytes(gm.dram)
+
+    prog: List[Tuple[int, int, int]] = []
+    prog.append(encode_config_ex(DATAFLOW_WS, ACT_RELU, 0, FP32_ONE))
+    prog.append(encode_config_ld(in_ch, ld_id=0))
+    prog.append(encode_config_ld(out_ch, ld_id=1))
+    prog.append(encode_config_ld(0, ld_id=2))  # stride=0 bias broadcast
+    prog.append(encode_config_st(out_ch, activation=ACT_RELU, acc_scale_bits=FP32_ONE))
+
+    # Load entire 8x10 input strip into SPAD Bank 0 in chunks of 15 rows
+    tot_in = in_r * in_c
+    for off in range(0, tot_in, 15):
+        n = min(15, tot_in - off)
+        prog.append(encode_mvin(addr_in + off * in_ch, LocalAddr(addr=off).encode(), in_ch, n, ld_id=0))
+
+    out_pix = out_r * out_c
+    acc_tog = 0
+    w_tog = 0
+    for och0 in range(0, out_ch, dim):
+        acc_base = acc_tog * 512
+        acc_tog ^= 1
+        for off in range(0, out_pix, 15):
+            n = min(15, out_pix - off)
+            prog.append(encode_mvin(addr_b + och0 * 4, LocalAddr(addr=acc_base + off, is_acc_addr=True).encode(), dim, n, ld_id=2))
+        for kr in range(3):
+            for kc in range(3):
+                sp_w = (2 + w_tog) * 2048
+                w_tog ^= 1
+                w_off = (kr * 3 + kc) * in_ch * out_ch + och0
+                prog.append(encode_mvin(addr_wt + w_off, LocalAddr(addr=sp_w).encode(), dim, dim, ld_id=1))
+                sp_a0 = kr * in_c + kc
+                rs1 = (
+                    (sp_a0 & 0x1FFF)
+                    | ((in_c & 0x1FFF) << 13)
+                    | ((dim & 0xF) << 26)
+                    | ((sp_w & 0x1FFF) << 32)
+                    | ((dim & 0xF) << 45)
+                    | ((dim & 0xF) << 49)
+                )
+                rs2 = (
+                    (acc_base & 0x3FF)
+                    | (1 << 10)
+                    | ((dim & 0xF) << 12)
+                    | ((out_r & 0x1FF) << 16)
+                    | ((out_c & 0x1FF) << 25)
+                    | ((out_pix & 0x3FF) << 34)
+                )
+                prog.append((0x23, rs1, rs2))
+        for off in range(0, out_pix, 15):
+            n = min(15, out_pix - off)
+            prog.append(encode_mvout(addr_out + off * out_ch + och0, LocalAddr(addr=acc_base + off, is_acc_addr=True).encode(), dim, n))
+    prog.append((FUNCT_FLUSH, 0, 0))
+    gm.run(prog)
+
+    exp = bytes(gm.dram[addr_out - DRAM_BASE : addr_out - DRAM_BASE + out_pix * out_ch])
+    print(run_top_sim("ext_stream_ws_v02", init_dram, prog, [(addr_out, out_pix * out_ch, exp)], read_counters=True))
+
+
 def main() -> None:
     test_tiled_matmul_16x16_and_overlap()
     test_tflite_requant_unaligned()
     test_dwconv_end_to_end()
+    test_ext_stream_ws_v02()
     print("ALL END-TO-END NPU_TOP TESTS PASSED")
 
 

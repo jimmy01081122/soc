@@ -1,0 +1,215 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 720" width="1160" height="720" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">
+  <defs>
+    <style>
+      .title { font-size: 18px; font-weight: 700; fill: #0f172a; }
+      .subtitle { font-size: 11.5px; fill: #334155; }
+      .b-title { font-size: 14px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+      .b-sub { font-size: 11px; fill: #1e293b; text-anchor: middle; }
+      .ctrl-txt { font-size: 13px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+      .ctrl-sub { font-size: 10px; fill: #1e293b; text-anchor: middle; }
+      .bw { font-size: 11.5px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+      .bw-s { font-size: 10px; fill: #1e3a8a; text-anchor: middle; }
+      .leg { font-size: 12px; font-weight: 600; fill: #0f172a; }
+    </style>
+    <marker id="blue-head" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/>
+    </marker>
+    <marker id="green-head" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#16a34a"/>
+    </marker>
+    <marker id="pink-head" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#e11d48"/>
+    </marker>
+  </defs>
+
+  <!-- TPU-Style Pale Blue Background Canvas -->
+  <rect x="0" y="0" width="1160" height="720" fill="#dceef8"/>
+
+  <!-- Header -->
+  <text x="26" y="30" class="title">Custom NPU v0.2 Microarchitecture (npu_top.sv — 8×8 WS Systolic + 8-Lane DW Engine)</text>
+  <text x="26" y="48" class="subtitle">Bandwidth / Throughput shown @ 100 MHz FPGA (XC7Z020 Post-Route) | Multiply by ×10 for 1 GHz ASIC</text>
+
+  <!-- ==================== LEFT VERTICAL INTERFACE BARS ==================== -->
+  <!-- Off-Chip / External Bus Interface (Green) -->
+  <rect x="130" y="72" width="54" height="440" rx="10" fill="#a9dc9f" stroke="#1e293b" stroke-width="2"/>
+  <text x="157" y="292" class="b-title" transform="rotate(-90 157 292)">RoCC custom-3 / PCIe AXI4 Interface</text>
+
+  <!-- External Link Arrow (Left of Green Bar) -->
+  <line x1="22" y1="292" x2="122" y2="292" stroke="#16a34a" stroke-width="7" marker-start="url(#green-head)" marker-end="url(#green-head)"/>
+  <text x="72" y="268" class="bw">1.6 GB/s</text>
+  <text x="72" y="282" class="bw-s">(128b @100M)</text>
+  <text x="72" y="314" class="bw-s">PCIe: 3.2–23.6 GB/s</text>
+
+  <!-- Host / DMA Interface Bar (Blue) -->
+  <rect x="276" y="72" width="58" height="632" rx="10" fill="#88c0f0" stroke="#1e293b" stroke-width="2"/>
+  <text x="305" y="388" class="b-title" transform="rotate(-90 305 388)">Host &amp; DMA Interface (npu_dma_axi: 48B Line-Cache + Store FIFO)</text>
+
+  <!-- Arrow between External Bus and Host/DMA Interface -->
+  <line x1="192" y1="292" x2="268" y2="292" stroke="#2563eb" stroke-width="7" marker-start="url(#blue-head)" marker-end="url(#blue-head)"/>
+  <text x="230" y="268" class="bw">1.6 GB/s</text>
+  <text x="230" y="282" class="bw-s">128b AXI4</text>
+
+  <!-- ==================== TOP ROW: AXI4 DMA -> WEIGHT BANKS -> SYSTOLIC ==================== -->
+  <!-- AXI4 Read/Write DMA Box (Green, matching DDR3 Interfaces position) -->
+  <rect x="524" y="74" width="212" height="58" rx="10" fill="#a9dc9f" stroke="#1e293b" stroke-width="2"/>
+  <text x="630" y="99" class="b-title">AXI4 Load/Store DMA</text>
+  <text x="630" y="118" class="b-sub">48B Line-Reuse + Bias Cache</text>
+
+  <!-- Host Interface <-> AXI4 DMA -->
+  <line x1="342" y1="103" x2="514" y2="103" stroke="#2563eb" stroke-width="7" marker-start="url(#blue-head)" marker-end="url(#blue-head)"/>
+  <text x="428" y="88" class="bw">1.6 GB/s (128b)</text>
+  <text x="428" y="122" class="bw-s">stride=0 reuse, 3-beat burst</text>
+
+  <!-- Weight Banks / Preload Buffer (Blue, matching Weight FIFO position) -->
+  <rect x="854" y="74" width="268" height="58" rx="10" fill="#88c0f0" stroke="#1e293b" stroke-width="2"/>
+  <text x="988" y="99" class="b-title">Weight Banks (SPAD B2–B3)</text>
+  <text x="988" y="118" class="b-sub">32 KB Double-Buffered (8× RAMB36E1)</text>
+
+  <!-- AXI4 DMA -> Weight Banks -->
+  <line x1="744" y1="103" x2="846" y2="103" stroke="#2563eb" stroke-width="7" marker-end="url(#blue-head)"/>
+  <text x="795" y="88" class="bw">0.8 GB/s</text>
+  <text x="795" y="122" class="bw-s">64b/cyc write</text>
+
+  <!-- Weight Banks -> 8x8 Systolic Array (Vertical Down Arrow) -->
+  <line x1="988" y1="138" x2="988" y2="206" stroke="#2563eb" stroke-width="7" marker-end="url(#blue-head)"/>
+  <text x="1056" y="168" class="bw">0.8 GB/s</text>
+  <text x="1056" y="183" class="bw-s">8B/cyc preload</text>
+
+  <!-- ==================== CENTER ROW: SPAD + EXEC CTRL -> 8x8 SYSTOLIC ARRAY ==================== -->
+  <!-- Scratchpad SRAM (Blue, matching Unified Buffer) -->
+  <rect x="448" y="214" width="194" height="196" rx="16" fill="#88c0f0" stroke="#1e293b" stroke-width="2"/>
+  <text x="545" y="276" class="b-title">Scratchpad SRAM</text>
+  <text x="545" y="297" class="b-sub">(Local Activation Storage)</text>
+  <text x="545" y="318" class="b-sub">64 KB = 4 Banks × 2048×64b</text>
+  <text x="545" y="336" class="b-sub">16× RAMB36E1 (True SDP)</text>
+  <text x="545" y="356" class="b-sub">B0–B1: Input Strips (32 KB)</text>
+  <text x="545" y="374" class="b-sub">B2–B3: Weight Tiles (32 KB)</text>
+
+  <!-- Host Interface <-> Scratchpad -->
+  <line x1="342" y1="310" x2="440" y2="310" stroke="#2563eb" stroke-width="7" marker-start="url(#blue-head)" marker-end="url(#blue-head)"/>
+  <text x="408" y="290" class="bw">0.8 GB/s</text>
+  <text x="408" y="332" class="bw-s">64b/cyc</text>
+
+  <!-- Execute Controller (Coral Red, matching Systolic Array Control) -->
+  <rect x="646" y="214" width="122" height="196" rx="16" fill="#f49797" stroke="#1e293b" stroke-width="2"/>
+  <text x="707" y="274" class="ctrl-txt">Execute</text>
+  <text x="707" y="293" class="ctrl-txt">Controller</text>
+  <text x="707" y="314" class="ctrl-sub">npu_exec_ctrl</text>
+  <text x="707" y="332" class="ctrl-sub">ext_stream_ws</text>
+  <text x="707" y="348" class="ctrl-sub">Zero-Bubble</text>
+  <text x="707" y="364" class="ctrl-sub">2D Streaming</text>
+
+  <!-- Execute/SPAD -> 8x8 WS Systolic Array -->
+  <line x1="774" y1="292" x2="862" y2="292" stroke="#2563eb" stroke-width="7" marker-end="url(#blue-head)"/>
+  <text x="806" y="264" class="bw">0.8 GB/s</text>
+  <text x="806" y="279" class="bw-s">8×int8/cyc</text>
+  <text x="806" y="313" class="bw-s">(64b stream)</text>
+
+  <!-- 8x8 WS Systolic Array with 8x8 Grid (Yellow, matching TPU MMU) -->
+  <rect x="870" y="214" width="240" height="170" fill="#fff5cf" stroke="#1e293b" stroke-width="2.2"/>
+  <!-- Vertical grid lines (8 columns) -->
+  <g stroke="#d4c794" stroke-width="1">
+    <line x1="900" y1="214" x2="900" y2="384"/><line x1="930" y1="214" x2="930" y2="384"/>
+    <line x1="960" y1="214" x2="960" y2="384"/><line x1="990" y1="214" x2="990" y2="384"/>
+    <line x1="1020" y1="214" x2="1020" y2="384"/><line x1="1050" y1="214" x2="1050" y2="384"/>
+    <line x1="1080" y1="214" x2="1080" y2="384"/>
+    <!-- Horizontal grid lines (8 rows) -->
+    <line x1="870" y1="235" x2="1110" y2="235"/><line x1="870" y1="256" x2="1110" y2="256"/>
+    <line x1="870" y1="278" x2="1110" y2="278"/><line x1="870" y1="299" x2="1110" y2="299"/>
+    <line x1="870" y1="320" x2="1110" y2="320"/><line x1="870" y1="341" x2="1110" y2="341"/>
+    <line x1="870" y1="363" x2="1110" y2="363"/>
+  </g>
+  <rect x="870" y="214" width="240" height="170" fill="none" stroke="#1e293b" stroke-width="2.2"/>
+  <text x="990" y="280" class="b-title">8×8 WS Systolic Array</text>
+  <text x="990" y="300" class="b-sub" font-weight="700">64 MACs/cyc (6.4 GMAC/s)</text>
+  <text x="990" y="319" class="b-sub">64× DSP48E1 | int8×int8→int32</text>
+  <text x="990" y="337" class="b-sub">1 GHz ASIC: 64 GMAC/s</text>
+
+  <!-- ==================== RIGHT STACK BELOW SYSTOLIC ARRAY ==================== -->
+  <!-- 8-Lane Depthwise Conv Engine (Yellow) -->
+  <rect x="870" y="396" width="240" height="54" rx="8" fill="#fff5cf" stroke="#1e293b" stroke-width="2"/>
+  <text x="990" y="419" class="b-title">8-Lane Depthwise Engine</text>
+  <text x="990" y="437" class="b-sub">8× DSP48E1 | 0.8 GMAC/s (25-tap cache)</text>
+
+  <!-- Feed SPAD -> DW Engine -->
+  <path d="M 642 385 L 818 385 L 818 423 L 862 423" fill="none" stroke="#2563eb" stroke-width="5" marker-end="url(#blue-head)"/>
+  <text x="798" y="408" class="bw-s">0.8 GB/s</text>
+
+  <!-- Accumulators (Blue) -->
+  <rect x="870" y="462" width="240" height="56" rx="8" fill="#88c0f0" stroke="#1e293b" stroke-width="2"/>
+  <text x="990" y="485" class="b-title">Accumulators (32 KB)</text>
+  <text x="990" y="503" class="b-sub">2×512×256b | 8× RAMB36E1 | 3.2 GB/s RMW</text>
+
+  <!-- 5-Stage Integer Requant (Yellow) -->
+  <rect x="870" y="530" width="240" height="54" rx="8" fill="#fff5cf" stroke="#1e293b" stroke-width="2"/>
+  <text x="990" y="553" class="b-title">5-Stage Integer Requant</text>
+  <text x="990" y="571" class="b-sub">4-Lane | 16× DSP48E1 | TFLite 32×31-bit</text>
+
+  <!-- Activation & Clamp (Yellow) -->
+  <rect x="870" y="596" width="240" height="54" rx="8" fill="#fff5cf" stroke="#1e293b" stroke-width="2"/>
+  <text x="990" y="619" class="b-title">Activation &amp; int8 Clamp</text>
+  <text x="990" y="637" class="b-sub">ReLU / ReLU6 / Zero-Point Sat</text>
+
+  <!-- Return Data Path (Activation -> Store FIFO / Scratchpad, matching curved TPU arrow) -->
+  <path d="M 870 622 L 545 622 Q 520 622 520 596 L 520 418" fill="none" stroke="#2563eb" stroke-width="7" marker-end="url(#blue-head)"/>
+  <path d="M 545 622 L 342 622" fill="none" stroke="#2563eb" stroke-width="7" marker-end="url(#blue-head)"/>
+  <text x="695" y="610" class="bw">0.8 GB/s (8×int8/cyc Quantized Writeback)</text>
+  <text x="435" y="610" class="bw">0.8→1.6 GB/s</text>
+  <text x="435" y="639" class="bw-s">Decoupled Store FIFO → AXI4 W</text>
+
+  <!-- ==================== CONTROL RING & INSTRUCTION QUEUE (Coral Red) ==================== -->
+  <!-- Instruction / ROB Queue (Striped vertical bar like TPU "Instr") -->
+  <rect x="372" y="458" width="42" height="106" rx="4" fill="#f49797" stroke="#1e293b" stroke-width="2"/>
+  <line x1="372" y1="478" x2="414" y2="478" stroke="#1e293b" stroke-width="1"/>
+  <line x1="372" y1="498" x2="414" y2="498" stroke="#1e293b" stroke-width="1"/>
+  <line x1="372" y1="518" x2="414" y2="518" stroke="#1e293b" stroke-width="1"/>
+  <line x1="372" y1="538" x2="414" y2="538" stroke="#1e293b" stroke-width="1"/>
+  <text x="393" y="514" class="ctrl-txt" transform="rotate(-90 393 514)">ROB / Instr</text>
+
+  <!-- Host -> Instr Queue -->
+  <path d="M 334 590 L 393 590 L 393 571" fill="none" stroke="#2563eb" stroke-width="5" marker-end="url(#blue-head)"/>
+
+  <!-- Control Blocks around datapath (matching TPU v1 ring of Control boxes) -->
+  <!-- C1: ROB Hazard (above Instr) -->
+  <rect x="346" y="388" width="94" height="44" rx="10" fill="#f49797" stroke="#1e293b" stroke-width="1.8"/>
+  <text x="393" y="407" class="ctrl-txt">ROB Ctrl</text>
+  <text x="393" y="422" class="ctrl-sub">LD8 EX8 ST8</text>
+  <line x1="393" y1="456" x2="393" y2="438" stroke="#e11d48" stroke-width="4" marker-end="url(#pink-head)"/>
+
+  <!-- C2: DMA Control (top-left) -->
+  <rect x="346" y="148" width="94" height="44" rx="10" fill="#f49797" stroke="#1e293b" stroke-width="1.8"/>
+  <text x="393" y="167" class="ctrl-txt">DMA Ctrl</text>
+  <text x="393" y="182" class="ctrl-sub">14b Seq Dep</text>
+  <line x1="360" y1="386" x2="360" y2="198" stroke="#e11d48" stroke-width="4" marker-end="url(#pink-head)"/>
+
+  <!-- C3: Weight / Array Control (top-right) -->
+  <rect x="742" y="148" width="102" height="44" rx="10" fill="#f49797" stroke="#1e293b" stroke-width="1.8"/>
+  <text x="793" y="167" class="ctrl-txt">Exec Ctrl</text>
+  <text x="793" y="182" class="ctrl-sub">WS / DW Mux</text>
+  <line x1="444" y1="170" x2="736" y2="170" stroke="#e11d48" stroke-width="4" marker-end="url(#pink-head)"/>
+
+  <!-- C4: Requant / Perf Counter Control (bottom-right) -->
+  <rect x="742" y="660" width="110" height="44" rx="10" fill="#f49797" stroke="#1e293b" stroke-width="1.8"/>
+  <text x="797" y="679" class="ctrl-txt">Store Ctrl</text>
+  <text x="797" y="694" class="ctrl-sub">Requant + Cnt</text>
+  <line x1="844" y1="194" x2="844" y2="654" stroke="#e11d48" stroke-width="4" marker-end="url(#pink-head)"/>
+
+  <!-- C5: Completion / Status Control (bottom-center) -->
+  <rect x="466" y="660" width="116" height="44" rx="10" fill="#f49797" stroke="#1e293b" stroke-width="1.8"/>
+  <text x="524" y="679" class="ctrl-txt">Status / IRQ</text>
+  <text x="524" y="694" class="ctrl-sub">8× 32b Perf Cnt</text>
+  <line x1="738" y1="682" x2="588" y2="682" stroke="#e11d48" stroke-width="4" marker-end="url(#pink-head)"/>
+  <line x1="462" y1="682" x2="342" y2="682" stroke="#e11d48" stroke-width="4" marker-end="url(#pink-head)"/>
+
+  <!-- ==================== LEGEND (Bottom-Left, exact TPU v1 style) ==================== -->
+  <rect x="40" y="544" width="188" height="122" rx="6" fill="#eef6fc" stroke="#1e293b" stroke-width="1.6"/>
+  <rect x="52" y="556" width="22" height="18" fill="#a9dc9f" stroke="#1e293b" stroke-width="1.5"/>
+  <text x="82" y="570" class="leg">Off-Chip / Bus I/O</text>
+  <rect x="52" y="582" width="22" height="18" fill="#88c0f0" stroke="#1e293b" stroke-width="1.5"/>
+  <text x="82" y="596" class="leg">Data Buffer (BRAM)</text>
+  <rect x="52" y="608" width="22" height="18" fill="#fff5cf" stroke="#1e293b" stroke-width="1.5"/>
+  <text x="82" y="622" class="leg">Computation (DSP)</text>
+  <rect x="52" y="634" width="22" height="18" fill="#f49797" stroke="#1e293b" stroke-width="1.5"/>
+  <text x="82" y="648" class="leg">Control / ROB</text>
+  <text x="134" y="684" class="b-sub">9,509 LUT | 88 DSP48E1 | 24 BRAM36</text>
+</svg>

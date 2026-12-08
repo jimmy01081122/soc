@@ -39,6 +39,7 @@ FUNCT_COUNTER = 0x7E
 FUNCT_EXT_CONFIG_REQUANT = 0x20
 FUNCT_EXT_CONFIG_DW = 0x21
 FUNCT_EXT_EXEC_DW = 0x22
+FUNCT_EXT_STREAM_WS = 0x23
 
 CONFIG_EX = 0
 CONFIG_LD = 1
@@ -543,6 +544,8 @@ class NpuGoldenModel:
             self._exec_ext_config_dw(rs1, rs2)
         elif funct == FUNCT_EXT_EXEC_DW:
             self._exec_ext_dw(rs1, rs2)
+        elif funct == FUNCT_EXT_STREAM_WS:
+            self._exec_ext_stream_ws(rs1, rs2)
         else:
             raise ValueError(f"Unsupported funct7: 0x{funct:02x}")
         return None
@@ -776,3 +779,43 @@ class NpuGoldenModel:
                 self._write_acc_row(out_addr, out_offset, acc_vec, self.dim)
 
         self.stats["dw_macs"] += out_rows * out_cols * cfg.k_h * cfg.k_w * self.dim
+
+    def _exec_ext_stream_ws(self, rs1: int, rs2: int) -> None:
+        a_base = rs1 & 0x1FFF
+        a_stride = (rs1 >> 13) & 0x1FFF
+        a_cols = min(self.dim, (rs1 >> 26) & 0xF)
+        b_addr = (rs1 >> 32) & 0x1FFF
+        b_rows = min(self.dim, (rs1 >> 45) & 0xF)
+        b_cols = min(self.dim, (rs1 >> 49) & 0xF)
+        b_skip = bool((rs1 >> 53) & 1)
+
+        c_base = rs2 & 0x3FF
+        c_accum = bool((rs2 >> 10) & 1)
+        c_cols = min(self.dim, (rs2 >> 12) & 0xF)
+        out_rows = (rs2 >> 16) & 0x1FF
+        out_cols = (rs2 >> 25) & 0x1FF
+        total_pix = (rs2 >> 34) & 0x3FF
+        if out_rows == 0 or out_cols == 0 or total_pix == 0:
+            return
+
+        if not b_skip:
+            b_mat = self._read_spad_matrix(LocalAddr(addr=b_addr), b_rows, b_cols)
+            self.w_preload = b_mat
+            self.w_active = [row[:] for row in b_mat]
+
+        c_laddr = LocalAddr(addr=c_base, is_acc_addr=True, accumulate=c_accum)
+        pix = 0
+        for sr in range(out_rows):
+            row_sp = a_base + sr * a_stride
+            for sc in range(out_cols):
+                sp_idx = (row_sp + sc) % self.spad_rows
+                a_vec = [self.spad[sp_idx][k] if k < a_cols else 0 for k in range(self.dim)]
+                row_res = [0] * self.dim
+                for j in range(c_cols):
+                    acc_val = 0
+                    for k in range(self.dim):
+                        acc_val += a_vec[k] * self.w_active[k][j]
+                    row_res[j] = s32(acc_val)
+                self._write_acc_row(c_laddr, pix, row_res, c_cols)
+                pix += 1
+        self.stats["systolic_macs"] += total_pix * self.dim * self.dim
