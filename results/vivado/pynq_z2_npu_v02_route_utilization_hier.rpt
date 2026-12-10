@@ -1,0 +1,152 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+--------------------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2025.2 (win64) Build 6299465 Fri Nov 14 19:35:11 GMT 2025
+| Date         : Thu Dec 10 09:38:59 2026
+| Host         : owner running 64-bit major release  (build 9200)
+| Command      : report_utilization -hierarchical -file C:/Users/jimmy/AppData/Local/Temp/pynq_z2_stage5/out/pynq_z2_npu_v02_route_utilization_hier.rpt
+| Design       : system_wrapper
+| Device       : xc7z020clg400-1
+| Speed File   : -1
+| Design State : Routed
+--------------------------------------------------------------------------------------------------------------------------------------------------------
+
+Utilization Design Information
+
+Table of Contents
+-----------------
+1. Utilization by Hierarchy
+
+1. Utilization by Hierarchy
+---------------------------
+
++-----------------------------------------------------------------+------------------------------------------------------------------+------------+------------+---------+------+-------+--------+--------+------------+
+|                             Instance                            |                              Module                              | Total LUTs | Logic LUTs | LUTRAMs | SRLs |  FFs  | RAMB36 | RAMB18 | DSP Blocks |
++-----------------------------------------------------------------+------------------------------------------------------------------+------------+------------+---------+------+-------+--------+--------+------------+
+| system_wrapper                                                  |                                                            (top) |      13679 |      12443 |     998 |  238 | 10618 |     24 |      0 |         88 |
+|   (system_wrapper)                                              |                                                            (top) |          0 |          0 |       0 |    0 |     0 |      0 |      0 |          0 |
+|   system_i                                                      |                                                           system |      13679 |      12443 |     998 |  238 | 10618 |     24 |      0 |         88 |
+|     smc_hp1                                                     |                                                 system_smc_hp1_0 |        918 |        778 |     136 |    4 |   995 |      0 |      0 |          0 |
+|       inst                                                      |                                         system_smc_hp1_0_bd_689f |        918 |        778 |     136 |    4 |   995 |      0 |      0 |          0 |
+|         m00_exit_pipeline                                       |                   system_smc_hp1_0_m00_exit_pipeline_imp_11AWV8J |        190 |        188 |       0 |    2 |   140 |      0 |      0 |          0 |
+|           m00_exit                                              |                                  system_smc_hp1_0_bd_689f_m00e_0 |        190 |        188 |       0 |    2 |   140 |      0 |      0 |          0 |
+|             inst                                                |                             system_smc_hp1_0_sc_exit_v1_0_18_top |        190 |        188 |       0 |    2 |   140 |      0 |      0 |          0 |
+|               splitter_inst                                     |                        system_smc_hp1_0_sc_exit_v1_0_18_splitter |        172 |        171 |       0 |    1 |   125 |      0 |      0 |          0 |
+|                 gen_axi3.splitter_inst                          |                       system_smc_hp1_0_sc_exit_v1_0_18_axi3_conv |        171 |        170 |       0 |    1 |   124 |      0 |      0 |          0 |
+|                   (gen_axi3.splitter_inst)                      |                       system_smc_hp1_0_sc_exit_v1_0_18_axi3_conv |         52 |         52 |       0 |    0 |    55 |      0 |      0 |          0 |
+|                   ar_cmd_reg                                    |                    system_smc_hp1_0_sc_util_v1_0_4_axi_reg_stall |        107 |        107 |       0 |    0 |    60 |      0 |      0 |          0 |
+|         s00_entry_pipeline                                      |                   system_smc_hp1_0_s00_entry_pipeline_imp_1HEAZK |        484 |        483 |       0 |    1 |   439 |      0 |      0 |          0 |
+|           s00_mmu                                               |                                system_smc_hp1_0_bd_689f_s00mmu_0 |        130 |        130 |       0 |    0 |   102 |      0 |      0 |          0 |
+|             inst                                                |                              system_smc_hp1_0_sc_mmu_v1_0_16_top |        130 |        130 |       0 |    0 |   102 |      0 |      0 |          0 |
+|               (inst)                                            |                              system_smc_hp1_0_sc_mmu_v1_0_16_top |         68 |         68 |       0 |    0 |    12 |      0 |      0 |          0 |
+|               ar_reg_stall                                      |  system_smc_hp1_0_sc_util_v1_0_4_axi_reg_stall__parameterized1_8 |         42 |         42 |       0 |    0 |    76 |      0 |      0 |          0 |
+|           s00_si_converter                                      |                                system_smc_hp1_0_bd_689f_s00sic_0 |        337 |        336 |       0 |    1 |   325 |      0 |      0 |          0 |
+|             inst                                                |                     system_smc_hp1_0_sc_si_converter_v1_0_16_top |        337 |        336 |       0 |    1 |   325 |      0 |      0 |          0 |
+|               gen_normal.splitter_inst                          |                system_smc_hp1_0_sc_si_converter_v1_0_16_splitter |        137 |        136 |       0 |    1 |   149 |      0 |      0 |          0 |
+|                 ar_cmd_reg                                      |    system_smc_hp1_0_sc_util_v1_0_4_axi_reg_stall__parameterized1 |         83 |         83 |       0 |    0 |   100 |      0 |      0 |          0 |
+|               converter.low_area_converter.low_area_wrap_inst   |            system_smc_hp1_0_sc_si_converter_v1_0_16_reduced_area |        199 |        199 |       0 |    0 |   172 |      0 |      0 |          0 |
+|         s00_nodes                                               |                            system_smc_hp1_0_s00_nodes_imp_4OMNNE |        232 |         96 |     136 |    0 |   386 |      0 |      0 |          0 |
+|           s00_ar_node                                           |                                  system_smc_hp1_0_bd_689f_sarn_0 |         90 |         42 |      48 |    0 |    91 |      0 |      0 |          0 |
+|             inst                                                |                             system_smc_hp1_0_sc_node_v1_0_19_top |         90 |         42 |      48 |    0 |    91 |      0 |      0 |          0 |
+|               inst_mi_handler                                   |                      system_smc_hp1_0_sc_node_v1_0_19_mi_handler |         86 |         38 |      48 |    0 |    86 |      0 |      0 |          0 |
+|                 gen_normal_area.inst_fifo_node_payld            |                            system_smc_hp1_0_sc_node_v1_0_19_fifo |         86 |         38 |      48 |    0 |    84 |      0 |      0 |          0 |
+|                   gen_xpm_memory_fifo.inst_fifo                 |                  system_smc_hp1_0_sc_util_v1_0_4_xpm_memory_fifo |         86 |         38 |      48 |    0 |    84 |      0 |      0 |          0 |
+|                     gen_mem_rep[0].inst_xpm_memory              |                               system_smc_hp1_0_xpm_memory_sdpram |         48 |          0 |      48 |    0 |    62 |      0 |      0 |          0 |
+|                       xpm_memory_base_inst                      |                                 system_smc_hp1_0_xpm_memory_base |         48 |          0 |      48 |    0 |    62 |      0 |      0 |          0 |
+|           s00_r_node                                            |                                   system_smc_hp1_0_bd_689f_srn_0 |        142 |         54 |      88 |    0 |   295 |      0 |      0 |          0 |
+|             inst                                                |             system_smc_hp1_0_sc_node_v1_0_19_top__parameterized0 |        142 |         54 |      88 |    0 |   295 |      0 |      0 |          0 |
+|               inst_mi_handler                                   |      system_smc_hp1_0_sc_node_v1_0_19_mi_handler__parameterized0 |        137 |         49 |      88 |    0 |   290 |      0 |      0 |          0 |
+|                 gen_normal_area.inst_fifo_node_payld            |            system_smc_hp1_0_sc_node_v1_0_19_fifo__parameterized0 |        128 |         40 |      88 |    0 |   151 |      0 |      0 |          0 |
+|                   gen_xpm_memory_fifo.inst_fifo                 |  system_smc_hp1_0_sc_util_v1_0_4_xpm_memory_fifo__parameterized0 |        128 |         40 |      88 |    0 |   151 |      0 |      0 |          0 |
+|                     gen_mem_rep[0].inst_xpm_memory              |               system_smc_hp1_0_xpm_memory_sdpram__parameterized0 |         88 |          0 |      88 |    0 |   129 |      0 |      0 |          0 |
+|                       xpm_memory_base_inst                      |                 system_smc_hp1_0_xpm_memory_base__parameterized0 |         88 |          0 |      88 |    0 |   129 |      0 |      0 |          0 |
+|                 gen_normal_area.gen_upsizer.inst_upsizer        |                         system_smc_hp1_0_sc_node_v1_0_19_upsizer |          8 |          8 |       0 |    0 |   135 |      0 |      0 |          0 |
+|                   (gen_normal_area.gen_upsizer.inst_upsizer)    |                         system_smc_hp1_0_sc_node_v1_0_19_upsizer |          8 |          8 |       0 |    0 |   134 |      0 |      0 |          0 |
+|     npu_v02_0                                                   |                                               system_npu_v02_0_0 |      10288 |       9504 |     578 |  206 |  7145 |     24 |      0 |         88 |
+|       inst                                                      |                        system_npu_v02_0_0_pynq_z2_npu_bd_wrapper |      10288 |       9504 |     578 |  206 |  7145 |     24 |      0 |         88 |
+|         u_ring                                                  |                                 system_npu_v02_0_0_npu_mmio_ring |        805 |        711 |      94 |    0 |   668 |      0 |      0 |          0 |
+|         u_npu                                                   |                                       system_npu_v02_0_0_npu_top |       9484 |       8794 |     484 |  206 |  6451 |     24 |      0 |         88 |
+|           (u_npu)                                               |                                       system_npu_v02_0_0_npu_top |        134 |        134 |       0 |    0 |   538 |      0 |      0 |          0 |
+|           u_dma                                                 |                                   system_npu_v02_0_0_npu_dma_axi |       4965 |       4766 |     198 |    1 |  2771 |      0 |      0 |         16 |
+|             (u_dma)                                             |                                   system_npu_v02_0_0_npu_dma_axi |       2869 |       2671 |     198 |    0 |  1766 |      0 |      0 |          0 |
+|             u_requant                                           |                                   system_npu_v02_0_0_npu_requant |       2102 |       2101 |       0 |    1 |  1005 |      0 |      0 |         16 |
+|           u_exec                                                |                                 system_npu_v02_0_0_npu_exec_ctrl |       1773 |       1524 |      44 |  205 |  1998 |      0 |      0 |         72 |
+|             (u_exec)                                            |                                 system_npu_v02_0_0_npu_exec_ctrl |        556 |        556 |       0 |    0 |   335 |      0 |      0 |          0 |
+|             u_dw                                                |                                 system_npu_v02_0_0_npu_dw_engine |        577 |        533 |      44 |    0 |   215 |      0 |      0 |          8 |
+|             u_systolic                                          |                            system_npu_v02_0_0_npu_systolic_array |        642 |        437 |       0 |  205 |  1448 |      0 |      0 |         64 |
+|               (u_systolic)                                      |                            system_npu_v02_0_0_npu_systolic_array |        511 |        306 |       0 |  205 |  1032 |      0 |      0 |          0 |
+|           u_mem                                                 |                                system_npu_v02_0_0_npu_mem_subsys |        626 |        626 |       0 |    0 |    10 |     24 |      0 |          0 |
+|             (u_mem)                                             |                                system_npu_v02_0_0_npu_mem_subsys |        210 |        210 |       0 |    0 |    10 |      0 |      0 |          0 |
+|             gen_acc_bank[0].u_acc                               |                  system_npu_v02_0_0_npu_sram_sdp__parameterized0 |        248 |        248 |       0 |    0 |     0 |      4 |      0 |          0 |
+|             gen_acc_bank[1].u_acc                               |                system_npu_v02_0_0_npu_sram_sdp__parameterized0_0 |        376 |        376 |       0 |    0 |     0 |      4 |      0 |          0 |
+|           u_rob                                                 |                                       system_npu_v02_0_0_npu_rob |       1992 |       1750 |     242 |    0 |  1134 |      0 |      0 |          0 |
+|     smc_gp0                                                     |                                                 system_smc_gp0_0 |        461 |        460 |       0 |    1 |   582 |      0 |      0 |          0 |
+|       inst                                                      |                                         system_smc_gp0_0_bd_a99a |        461 |        460 |       0 |    1 |   582 |      0 |      0 |          0 |
+|         s00_entry_pipeline                                      |                  system_smc_gp0_0_s00_entry_pipeline_imp_1KN45NZ |        396 |        396 |       0 |    0 |   411 |      0 |      0 |          0 |
+|           s00_mmu                                               |                                system_smc_gp0_0_bd_a99a_s00mmu_0 |        163 |        163 |       0 |    0 |   195 |      0 |      0 |          0 |
+|             inst                                                |                              system_smc_gp0_0_sc_mmu_v1_0_16_top |        163 |        163 |       0 |    0 |   195 |      0 |      0 |          0 |
+|               gen_endpoint.decerr_slave_inst                    |                     system_smc_gp0_0_sc_mmu_v1_0_16_decerr_slave |         54 |         54 |       0 |    0 |    41 |      0 |      0 |          0 |
+|               ar_reg_stall                                      |    system_smc_gp0_0_sc_util_v1_0_4_axi_reg_stall__parameterized0 |         43 |         43 |       0 |    0 |    68 |      0 |      0 |          0 |
+|               aw_reg_stall                                      |  system_smc_gp0_0_sc_util_v1_0_4_axi_reg_stall__parameterized0_7 |         45 |         45 |       0 |    0 |    68 |      0 |      0 |          0 |
+|           s00_si_converter                                      |                                system_smc_gp0_0_bd_a99a_s00sic_0 |        226 |        226 |       0 |    0 |   184 |      0 |      0 |          0 |
+|             inst                                                |                     system_smc_gp0_0_sc_si_converter_v1_0_16_top |        226 |        226 |       0 |    0 |   184 |      0 |      0 |          0 |
+|               gen_axilite_conv.axilite_conv_inst                |            system_smc_gp0_0_sc_si_converter_v1_0_16_axilite_conv |        224 |        224 |       0 |    0 |   180 |      0 |      0 |          0 |
+|         s00_nodes                                               |                           system_smc_gp0_0_s00_nodes_imp_1ODOFJP |         45 |         45 |       0 |    0 |   132 |      0 |      0 |          0 |
+|     smc_hp0                                                     |                                                 system_smc_hp0_0 |       1997 |       1687 |     284 |   26 |  1862 |      0 |      0 |          0 |
+|       inst                                                      |                                         system_smc_hp0_0_bd_a8ce |       1997 |       1687 |     284 |   26 |  1862 |      0 |      0 |          0 |
+|         m00_exit_pipeline                                       |                    system_smc_hp0_0_m00_exit_pipeline_imp_2RIWD8 |        408 |        400 |       0 |    8 |   300 |      0 |      0 |          0 |
+|           m00_exit                                              |                                  system_smc_hp0_0_bd_a8ce_m00e_0 |        408 |        400 |       0 |    8 |   300 |      0 |      0 |          0 |
+|             inst                                                |                             system_smc_hp0_0_sc_exit_v1_0_18_top |        408 |        400 |       0 |    8 |   300 |      0 |      0 |          0 |
+|               splitter_inst                                     |                        system_smc_hp0_0_sc_exit_v1_0_18_splitter |        381 |        374 |       0 |    7 |   277 |      0 |      0 |          0 |
+|                 gen_axi3.splitter_inst                          |                       system_smc_hp0_0_sc_exit_v1_0_18_axi3_conv |        378 |        371 |       0 |    7 |   276 |      0 |      0 |          0 |
+|                   (gen_axi3.splitter_inst)                      |                       system_smc_hp0_0_sc_exit_v1_0_18_axi3_conv |        107 |        107 |       0 |    0 |   125 |      0 |      0 |          0 |
+|                   ar_cmd_reg                                    |                    system_smc_hp0_0_sc_util_v1_0_4_axi_reg_stall |        107 |        107 |       0 |    0 |    60 |      0 |      0 |          0 |
+|                   aw_cmd_reg                                    |                 system_smc_hp0_0_sc_util_v1_0_4_axi_reg_stall_48 |        102 |        102 |       0 |    0 |    60 |      0 |      0 |          0 |
+|         s00_entry_pipeline                                      |                  system_smc_hp0_0_s00_entry_pipeline_imp_12J5OPR |        998 |        981 |       0 |   17 |   849 |      0 |      0 |          0 |
+|           s00_mmu                                               |                                system_smc_hp0_0_bd_a8ce_s00mmu_0 |        198 |        198 |       0 |    0 |   190 |      0 |      0 |          0 |
+|             inst                                                |                              system_smc_hp0_0_sc_mmu_v1_0_16_top |        198 |        198 |       0 |    0 |   190 |      0 |      0 |          0 |
+|               (inst)                                            |                              system_smc_hp0_0_sc_mmu_v1_0_16_top |         83 |         83 |       0 |    0 |    30 |      0 |      0 |          0 |
+|               ar_reg_stall                                      | system_smc_hp0_0_sc_util_v1_0_4_axi_reg_stall__parameterized1_46 |         42 |         42 |       0 |    0 |    70 |      0 |      0 |          0 |
+|               aw_reg_stall                                      | system_smc_hp0_0_sc_util_v1_0_4_axi_reg_stall__parameterized1_47 |         43 |         43 |       0 |    0 |    70 |      0 |      0 |          0 |
+|           s00_si_converter                                      |                                system_smc_hp0_0_bd_a8ce_s00sic_0 |        772 |        755 |       0 |   17 |   639 |      0 |      0 |          0 |
+|             inst                                                |                     system_smc_hp0_0_sc_si_converter_v1_0_16_top |        772 |        755 |       0 |   17 |   639 |      0 |      0 |          0 |
+|               gen_normal.splitter_inst                          |                system_smc_hp0_0_sc_si_converter_v1_0_16_splitter |        312 |        304 |       0 |    8 |   328 |      0 |      0 |          0 |
+|                 (gen_normal.splitter_inst)                      |                system_smc_hp0_0_sc_si_converter_v1_0_16_splitter |         74 |         74 |       0 |    0 |    94 |      0 |      0 |          0 |
+|                 ar_cmd_reg                                      |    system_smc_hp0_0_sc_util_v1_0_4_axi_reg_stall__parameterized1 |         81 |         81 |       0 |    0 |    90 |      0 |      0 |          0 |
+|                 aw_cmd_reg                                      | system_smc_hp0_0_sc_util_v1_0_4_axi_reg_stall__parameterized1_24 |         62 |         62 |       0 |    0 |    96 |      0 |      0 |          0 |
+|               (converter.low_area_converter.low_area_wrap_inst) |            system_smc_hp0_0_sc_si_converter_v1_0_16_reduced_area |        422 |        422 |       0 |    0 |   289 |      0 |      0 |          0 |
+|         s00_nodes                                               |                           system_smc_hp0_0_s00_nodes_imp_1886UYT |        580 |        296 |     284 |    0 |   683 |      0 |      0 |          0 |
+|           s00_ar_node                                           |                                  system_smc_hp0_0_bd_a8ce_sarn_0 |         90 |         42 |      48 |    0 |    91 |      0 |      0 |          0 |
+|             inst                                                |                             system_smc_hp0_0_sc_node_v1_0_19_top |         90 |         42 |      48 |    0 |    91 |      0 |      0 |          0 |
+|               inst_mi_handler                                   |                      system_smc_hp0_0_sc_node_v1_0_19_mi_handler |         86 |         38 |      48 |    0 |    86 |      0 |      0 |          0 |
+|                 gen_normal_area.inst_fifo_node_payld            |                         system_smc_hp0_0_sc_node_v1_0_19_fifo_10 |         86 |         38 |      48 |    0 |    84 |      0 |      0 |          0 |
+|                   gen_xpm_memory_fifo.inst_fifo                 |               system_smc_hp0_0_sc_util_v1_0_4_xpm_memory_fifo_11 |         86 |         38 |      48 |    0 |    84 |      0 |      0 |          0 |
+|                     gen_mem_rep[0].inst_xpm_memory              |                               system_smc_hp0_0_xpm_memory_sdpram |         48 |          0 |      48 |    0 |    62 |      0 |      0 |          0 |
+|                       xpm_memory_base_inst                      |                                 system_smc_hp0_0_xpm_memory_base |         48 |          0 |      48 |    0 |    62 |      0 |      0 |          0 |
+|           s00_aw_node                                           |                                  system_smc_hp0_0_bd_a8ce_sawn_0 |         90 |         42 |      48 |    0 |    91 |      0 |      0 |          0 |
+|             inst                                                |             system_smc_hp0_0_sc_node_v1_0_19_top__parameterized0 |         90 |         42 |      48 |    0 |    91 |      0 |      0 |          0 |
+|               inst_mi_handler                                   |      system_smc_hp0_0_sc_node_v1_0_19_mi_handler__parameterized0 |         86 |         38 |      48 |    0 |    86 |      0 |      0 |          0 |
+|                 gen_normal_area.inst_fifo_node_payld            |                            system_smc_hp0_0_sc_node_v1_0_19_fifo |         86 |         38 |      48 |    0 |    84 |      0 |      0 |          0 |
+|                   gen_xpm_memory_fifo.inst_fifo                 |                  system_smc_hp0_0_sc_util_v1_0_4_xpm_memory_fifo |         86 |         38 |      48 |    0 |    84 |      0 |      0 |          0 |
+|                     gen_mem_rep[0].inst_xpm_memory              |                            system_smc_hp0_0_xpm_memory_sdpram__1 |         48 |          0 |      48 |    0 |    62 |      0 |      0 |          0 |
+|                       xpm_memory_base_inst                      |                              system_smc_hp0_0_xpm_memory_base__1 |         48 |          0 |      48 |    0 |    62 |      0 |      0 |          0 |
+|           s00_r_node                                            |                                   system_smc_hp0_0_bd_a8ce_srn_0 |        142 |         54 |      88 |    0 |   295 |      0 |      0 |          0 |
+|             inst                                                |             system_smc_hp0_0_sc_node_v1_0_19_top__parameterized2 |        142 |         54 |      88 |    0 |   295 |      0 |      0 |          0 |
+|               inst_mi_handler                                   |      system_smc_hp0_0_sc_node_v1_0_19_mi_handler__parameterized2 |        137 |         49 |      88 |    0 |   290 |      0 |      0 |          0 |
+|                 gen_normal_area.inst_fifo_node_payld            |            system_smc_hp0_0_sc_node_v1_0_19_fifo__parameterized1 |        128 |         40 |      88 |    0 |   151 |      0 |      0 |          0 |
+|                   gen_xpm_memory_fifo.inst_fifo                 |  system_smc_hp0_0_sc_util_v1_0_4_xpm_memory_fifo__parameterized1 |        128 |         40 |      88 |    0 |   151 |      0 |      0 |          0 |
+|                     gen_mem_rep[0].inst_xpm_memory              |               system_smc_hp0_0_xpm_memory_sdpram__parameterized1 |         88 |          0 |      88 |    0 |   129 |      0 |      0 |          0 |
+|                       xpm_memory_base_inst                      |                 system_smc_hp0_0_xpm_memory_base__parameterized1 |         88 |          0 |      88 |    0 |   129 |      0 |      0 |          0 |
+|                 gen_normal_area.gen_upsizer.inst_upsizer        |                         system_smc_hp0_0_sc_node_v1_0_19_upsizer |          8 |          8 |       0 |    0 |   135 |      0 |      0 |          0 |
+|                   (gen_normal_area.gen_upsizer.inst_upsizer)    |                         system_smc_hp0_0_sc_node_v1_0_19_upsizer |          8 |          8 |       0 |    0 |   134 |      0 |      0 |          0 |
+|           s00_w_node                                            |                                   system_smc_hp0_0_bd_a8ce_swn_0 |        217 |        117 |     100 |    0 |   178 |      0 |      0 |          0 |
+|             inst                                                |             system_smc_hp0_0_sc_node_v1_0_19_top__parameterized3 |        217 |        117 |     100 |    0 |   178 |      0 |      0 |          0 |
+|               inst_mi_handler                                   |      system_smc_hp0_0_sc_node_v1_0_19_mi_handler__parameterized3 |        213 |        113 |     100 |    0 |   173 |      0 |      0 |          0 |
+|                 gen_normal_area.inst_fifo_node_payld            |            system_smc_hp0_0_sc_node_v1_0_19_fifo__parameterized2 |        211 |        111 |     100 |    0 |   168 |      0 |      0 |          0 |
+|                   gen_xpm_memory_fifo.inst_fifo                 |  system_smc_hp0_0_sc_util_v1_0_4_xpm_memory_fifo__parameterized2 |        211 |        111 |     100 |    0 |   168 |      0 |      0 |          0 |
+|                     (gen_xpm_memory_fifo.inst_fifo)             |  system_smc_hp0_0_sc_util_v1_0_4_xpm_memory_fifo__parameterized2 |         78 |         78 |       0 |    0 |     4 |      0 |      0 |          0 |
+|                     gen_mem_rep[0].inst_xpm_memory              |               system_smc_hp0_0_xpm_memory_sdpram__parameterized2 |        100 |          0 |     100 |    0 |   146 |      0 |      0 |          0 |
+|                       xpm_memory_base_inst                      |                 system_smc_hp0_0_xpm_memory_base__parameterized2 |        100 |          0 |     100 |    0 |   146 |      0 |      0 |          0 |
++-----------------------------------------------------------------+------------------------------------------------------------------+------------+------------+---------+------+-------+--------+--------+------------+
+* Note: The sum of lower-level cells may be larger than their parent cells total, due to cross-hierarchy LUT combining
+
+

@@ -17,6 +17,10 @@
    - **Config B（片上匯流排 MMIO + Descriptor Ring）**：可合成包裝層 `npu_mmio_ring.sv` 僅佔 **732 LUT（1.38%）／0 BRAM／0 DSP（WNS `+4.863 ns` @ 100 MHz）**；27 場 RTL 實測證實交接開銷僅 **71.0 cycles（0.71 µs @ 100 MHz）**、Prefetch 重疊率 **96.9%**，與緊耦合 RoCC（Config A）總效能差距僅 **1.5%–3.2%**，證明在片上共用 L2 架構下**無需綁定 CPU 自訂指令集**即可逼近 RoCC 效能。
    - **Config C（外接 PCIe 直讀主記憶體）**：因單筆 outstanding 小粒度 DMA 受限於 Non-Posted Read `2L` 往返延遲與 24B TLP 標頭放大，在 100 MHz 下比 Config B 慢 **4.78×–8.58×**，在 1 GHz ASIC 下慘跌 **38.6×–76.6×**，且升級 Gen3 x4 → Gen4 x16 改善為 **0%**。
    - **Config D（外接 PCIe ＋ 卡上本地 DRAM）**：256B Bulk DMA 搬移加權重常駐在 100 MHz 下即收斂至片上 **1.13×–1.23×**；在 1 GHz（Gen4 x4）下 `batch=1` 為 **1.25×–1.45×**，`batch ≥ 2` 雙緩衝即收斂至 **1.05×–1.11×**，`batch ≥ 4` 達 **1.04×–1.06×**。卡上本地記憶體於 **128–256 KB** 達工作集飽和拐點，過度擴容呈非單調單位效益遞減。
+4. **Stage 5 實體 PYNQ-Z2（XC7Z020）100 MHz 上板驗證與實機推論【實測】**（[results/stage5_pynq_z2.md](stage5_pynq_z2.md)）：
+   - 完整 Zynq-7020 全系統 Bitstream（PS7 + 3× AXI SmartConnect + `npu_mmio_ring` + `npu_top` v0.2）佔用 **13,679 LUT（25.71%）／10,618 FF（9.98%）／24 BRAM36（17.14%）／88 DSP48E1（40.00%）**，以 **WNS `+0.177 ns`／WHS `+0.013 ns`**（0 violations / 46,034 端點）通過 **100.00 MHz** 全系統時序收斂。
+   - 在實體 PYNQ-Z2（Ubuntu Linux 6.6.10）上完成 4 項單元測試與 **完整 10 層串接 ResNet-8（6,338 筆 Descriptors，單一 Doorbell）** 逐位元驗證（**0 誤差**），純硬體推論僅 **9.160 ms（109.2 FPS）**、完整 Linux E2E 僅 **10.505 ms（95.2 FPS）**，較同板 ARM Cortex-A9 NumPy（492.01 ms）加速 **53.71× HW / 46.84× E2E**；`S_AXI_HP1` Descriptor Prefetch 重疊率高達 **99.18%**（Ring 開銷僅 **0.20%**）。
+   - 同步量測真實 ARM Linux OS 驅動開銷（補齊 `docs/plan.md §9.5`）：CMA `ioctl` flush/invalidate 約 **133–135 µs**、null-ring 交接中位數 **434.4 µs**，證實逐層 Linux 同步（17.04 ms）比整模型單一 Doorbell（10.51 ms）慢 **1.62×**。
 
 ---
 
@@ -124,6 +128,7 @@
 | 軟體 Tiling 演算法（Python + C） | `python3 sw/npu/test_sw_tiling.py`（6 種幾何，v0.2 指令數降 4.81×） | **ALL PASS（0 errors）** |
 | Chipyard 完整 SoC（Verilator + DRAMSim2） | `npu_smoke_test-baremetal` + 19 層 `npu_layer_profile-baremetal` | **ALL PASS（bit-exact，暖機差 ≤ 1.5%）** |
 | Stage 6 PCIe 端點（Icarus vs. Golden） | `python3 hw/pcie_model/tb/run_stage6_rtl.py`（27 場 Config A/B/C/D） | **27/27 PASS（bit-exact）** |
-| FPGA 實作（Vivado 2025.2 XC7Z020） | `vivado/synth_npu_top.tcl`（v0.2 Post-Route）＋ `vivado/synth_stage6_pcie.tcl` | **100 MHz 收斂（WNS +0.269 ns，0 violations）** |
+| FPGA 實作（Vivado 2025.2 XC7Z020） | `vivado/synth_npu_top.tcl`（v0.2 OOC）＋ `vivado/build_pynq_z2_npu.tcl`（全系統 Bitstream） | **100 MHz 全系統收斂（WNS +0.177 ns，0 violations）** |
+| **Stage 5 實體 PYNQ-Z2 上板實測** | `sw/pynq/run_board_benchmark.py` ＋ `sw/pynq/run_resnet8_e2e.py`（100.00 MHz 實板） | **ALL PASS（4 單元＋10 層 ResNet-8 全 0 誤差，109.2 FPS HW / 95.2 FPS E2E）** |
 
-- **後續 Stage 5（PYNQ-Z2 實板上板）準備狀態**：本機 Docker 隔離磁碟區 `soc-chipyard-work` 已依需求完整保留，後續可直接從 `CustomNpu8x8RocketConfig` 匯出 Verilog 並對接 Zynq PS `S_AXI_HP0` 產出 bitstream 上板實測（XC7Z020 扣除 NPU v0.2 的 17.87% LUT 與 40.00% DSP 後，仍留有 82.1% LUT / 82.9% BRAM / 60.0% DSP 供 Rocket Core 與 Zynq 橋接使用）。
+- **後續擴展就緒狀態**：Stage 5（PYNQ-Z2 實機上板，方案 1 ARM PS + PL Config B NPU v0.2）已完整達成；本機 Docker 隔離磁碟區 `soc-chipyard-work` 亦持續保留，後續如需進一步驗證完整 RISC-V Rocket + NPU SoC 上板或新架構實驗皆可直接銜接。

@@ -5,7 +5,9 @@
 1. **自研 Gemmini ISA 相容 NPU（SystemVerilog v0.1 → v0.2）**：針對 PYNQ-Z2（XC7Z020）資源限制與 Depthwise Conv 瓶頸重構微架構，整合於 Chipyard 1.15.0（Rocket Core + `LazyRoCC` + DRAMSim2）並通過 Vivado 2025.2 **100 MHz Post-Route 時序收斂**。
 2. **晶片內 vs. 外接 PCIe 單一變因系統比較（Stage 6）**：以同一顆 `npu_top.sv` 核心搭配可合成 `npu_mmio_ring.sv` 與 `axi4_pcie_bridge.sv`，量化比較組態 A（RoCC）、B（片上匯流排）、C（PCIe 直讀主記憶體）與 D（PCIe ＋ 卡上本地 DRAM）。
 
-> 完整總結報告見 [results/final_report.md](results/final_report.md)；整體計畫見 [docs/plan.md](docs/plan.md)；Vivado 實作報告見 [results/vivado/npu_top_impl_summary.md](results/vivado/npu_top_impl_summary.md)。
+3. **PYNQ-Z2 100 MHz 實機上板驗證（Stage 5）**：在實體 Zynq-7020（Ubuntu Linux 6.6 + `S_AXI_HP0/HP1` + `M_AXI_GP0`）完成完整 Bitstream 實作（**25.71% LUT、WNS `+0.177 ns` @ 100 MHz**），實機單一 Doorbell 跑完完整 **10 層串接 ResNet-8（0 誤差，9.16 ms / 109.2 FPS，較同板 ARM Cortex-A9 加速 53.7×）**，並實測完整 19 層 MLPerf Tiny 與真實 ARM Linux OS 驅動開銷。
+
+> 完整總結報告見 [results/final_report.md](results/final_report.md)；Stage 5 實機報告見 [results/stage5_pynq_z2.md](results/stage5_pynq_z2.md)；整體計畫見 [docs/plan.md](docs/plan.md)；Vivado 實作報告見 [results/vivado/npu_top_impl_summary.md](results/vivado/npu_top_impl_summary.md)。
 
 ---
 
@@ -80,14 +82,27 @@ Verilator + DRAMSim2 完整 Chipyard SoC 實測（詳見 [results/stage4_compari
 | **C. 外接直讀** | PCIe 後端（無卡上 DRAM） | Non-Posted 2L 直讀 Host DRAM（不一致） | **4.78×–8.58×** | **38.6×–76.6×** | 完全受限於 2L 往返延遲，升級 Gen3 x4 → Gen4 x16 改善 0% |
 | **D. 外接＋本地 DRAM** | PCIe 後端（≥128 KB 卡上 DRAM） | 256B Bulk DMA 搬移＋權重常駐（不一致） | **1.13×–1.23×** | **1.25×–1.45× / 1.04×–1.06×** | `batch ≥ 2` 雙緩衝即收斂至片上 1.05×–1.11×；含 OS 驅動小 batch 仍應放片上 |
 
+### 3.3 Stage 5 PYNQ-Z2 100 MHz 實機上板實測【實測】
+
+詳見 [results/stage5_pynq_z2.md](results/stage5_pynq_z2.md)（實體 PYNQ-Z2 + Ubuntu Linux 6.6 + `M_AXI_GP0` + `S_AXI_HP0/HP1`）：
+
+| 指標 | 實板結果（PYNQ-Z2 @ 100.00 MHz） | 備註 |
+|---|---|---|
+| 全系統 PL 資源（含 PS7 + 3× SmartConnect） | **13,679 LUT (25.71%) / 10,618 FF (9.98%) / 24 BRAM36 (17.14%) / 88 DSP (40.00%)** | Post-Route **WNS `+0.177 ns` / WHS `+0.013 ns`**（0 violations / 46,034 端點） |
+| 逐位元功能驗證 | **4/4 單元測試 ＋ 10/10 串接 ResNet-8 層全部 0 誤差** | 19 層 `RDMA`/`WDMA`/`sys_active`/`dw_active` 與模擬 100% 一致 |
+| 完整 ResNet-8 單一 Doorbell（6,338 cmds） | **9.160 ms (109.2 FPS)** 純硬體 ／ **10.505 ms (95.2 FPS)** Linux E2E | 較同板 ARM Cortex-A9 NumPy（492.01 ms）加速 **53.71× HW / 46.84× E2E**；Prefetch 重疊率 **99.18%** |
+| 逐層同步 vs. 整模型 Ring（Linux 實測） | 逐層 10 Doorbells **17.039 ms** vs. 單一 Doorbell **10.505 ms** | 實測 CMA `ioctl` flush ~134 µs、null-ring handoff **434.4 µs**（驗證整模型批處理必要性） |
+
 ---
 
 ## 4. 專案目錄與主要文件
 
 - `hw/npu/rtl/`：自研 NPU v0.2 10 個可合成 SystemVerilog 模組與 `hw/npu/tb/` bit-exact 測試平台
+- `hw/fpga/`：Stage 5 PYNQ-Z2 Vivado BD 包裝層（`pynq_z2_npu_bd_wrapper.v`）與板載 LED 約束（`pynq_z2_leds.xdc`）
 - `hw/pcie_model/`：Stage 6 可合成 `npu_mmio_ring.sv`、`axi4_pcie_bridge.sv`、`npu_pcie_endpoint.sv` 與 27 場微基準驗證
 - `hw/chipyard/`：Chipyard `CustomNpu8x8RocketConfig` 與 `Gemmini8x8RocketConfig` Chisel 包裝與組態
 - `sw/npu/`：Weight-Stationary + SPAD-Resident + `ext_stream_ws` 裸機 C 驅動（`npu_ext.h`）與 19 層 MLPerf Tiny profiler
+- `sw/pynq/`：Stage 5 PYNQ-Z2 ARM Linux Python 驅動（`npu_pynq_driver.py`）、19 層基準（`run_board_benchmark.py`）與 ResNet-8 端對端推論（`run_resnet8_e2e.py`）
 - `model/`：Python bit-exact 黃金模型（`npu_golden.py`）、Stage 4 報表器（`npu_profile_report.py`）與 Stage 6 校準模型（`pcie_study.py`）
 - `vivado/`：Vivado 2025.2 XC7Z020 OOC 合成／Post-Route 腳本（說明見 [vivado/README.md](vivado/README.md)）
 - `results/`：所有階段實測數據與最終報告 [results/final_report.md](results/final_report.md)

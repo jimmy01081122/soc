@@ -1,0 +1,44 @@
+{
+  "model": "ResNet-8 (10 chained NPU layers)",
+  "total_cmds": 6338,
+  "layer_errs": {
+    "conv1_3to16": 0,
+    "conv_16to16_a": 0,
+    "conv_16to16_b": 0,
+    "conv_16to32_s2": 0,
+    "conv_32to32": 0,
+    "skip_16to32_s2": 0,
+    "conv_32to64_s2": 0,
+    "conv_64to64": 0,
+    "skip_32to64_s2": 0,
+    "fc_64to10": 0
+  },
+  "total_bitexact_errs": 0,
+  "single_doorbell_hw_cycles": 915996.0,
+  "single_doorbell_hw_ms": 9.16,
+  "single_doorbell_linux_e2e_ms": 10.505,
+  "per_layer_linux_e2e_ms": 17.039,
+  "arm_numpy_e2e_ms": 492.01,
+  "speedup_vs_arm_hw": 53.71,
+  "speedup_vs_arm_linux_e2e": 46.84,
+  "ring_counters": {
+    "ep_busy": 916180,
+    "desc_fetch": 212404,
+    "npu_busy": 914366,
+    "desc_npu_ovl": 210666,
+    "cmds_dispatched": 6338,
+    "doorbells": 1,
+    "status_polls": 442,
+    "desc_bytes": 202816
+  },
+  "npu_counters": {
+    "busy": 914366,
+    "sys_active": 242396,
+    "dw_active": 0,
+    "ld_busy": 605972,
+    "st_busy": 306921,
+    "ld_ex_overlap": 156219,
+    "rdma_bytes": 351056,
+    "wdma_bytes": 86026
+  }
+}
